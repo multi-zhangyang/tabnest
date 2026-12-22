@@ -61,7 +61,7 @@ try {
       }
     }, fault)
     await page.reload({ waitUntil: "domcontentloaded" })
-    await page.waitForSelector(".heat-card")
+    await page.waitForSelector(".shortcut")
     await openSearch(page, "fault999.test")
     await page.waitForSelector('[data-value="bookmark:fault999"]')
     await page.keyboard.press("Escape")
@@ -100,7 +100,7 @@ try {
   const page = await browser.newPage()
   page.on("pageerror", (error) => errors.push(error.message))
   await openPreview(page, preview.url)
-  await page.waitForSelector(".heat-card")
+  await page.waitForSelector(".shortcut")
   await page.locator('[aria-label="外观与偏好"]').click()
   await page.waitForSelector(".settings-dialog")
   await page.evaluate(() => {

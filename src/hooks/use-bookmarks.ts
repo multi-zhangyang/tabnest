@@ -14,7 +14,6 @@ import { errorMessage } from "@/lib/errors"
 import { STORAGE_KEYS, subscribeStorage } from "@/lib/storage"
 import { loadRecent, recordRecent } from "@/lib/recent"
 import type { RecentOpen } from "@/lib/recent"
-import { markClickUrls } from "@/lib/preferences"
 
 export function useBookmarks() {
   const [data, setData] = useState<BookmarkData>({ groups: [], folders: [] })
@@ -35,7 +34,6 @@ export function useBookmarks() {
     pending: 0,
     clickPending: 0,
     recentPending: 0,
-    changedUrls: new Set<string>(),
     confirmed: DEFAULT_SETTINGS,
     settings: DEFAULT_SETTINGS,
   })
@@ -177,7 +175,6 @@ export function useBookmarks() {
     const recentRequest = ++state.current.recentRequest
     state.current.clickPending++
     state.current.recentPending++
-    state.current.changedUrls.add(url)
     void recordRecent(url)
       .then((next) => {
         if (
@@ -191,8 +188,6 @@ export function useBookmarks() {
     try {
       const next = await bumpClick(url)
       if (state.current.alive && request === state.current.clickRequest) {
-        markClickUrls(next, [...state.current.changedUrls])
-        state.current.changedUrls.clear()
         setClicks(next)
       }
     } finally { state.current.clickPending-- }

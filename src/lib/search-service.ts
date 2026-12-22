@@ -46,6 +46,18 @@ function prepare(items: BookmarkItem[], folders: BookmarkFolder[]) {
       revision: version,
     })
     const byId = new Map(items.map((item) => [item.id, item]))
+    // A typed column follows the same item order as this revision's worker index.
+    // Avoid cloning a large dictionary of URL strings on each keystroke.
+    const weights = new WeakMap<Record<string, number>, Float64Array>()
+    function clickColumn(clicks?: Record<string, number>) {
+      if (!clicks) return
+      let column = weights.get(clicks)
+      if (!column) {
+        column = Float64Array.from(items, (item) => clicks[item.url] || 0)
+        weights.set(clicks, column)
+      }
+      return column
+    }
     cached = {
       items,
       folders,
@@ -57,7 +69,7 @@ function prepare(items: BookmarkItem[], folders: BookmarkFolder[]) {
             revision: number
             ids: string[]
             folderIds: string[]
-          }>("search", { query, clicks, recent })
+          }>("search", { query, clicks: clickColumn(clicks), recent })
           if (result.revision !== version) return { items: [], folders: [] }
           return {
             items: result.ids.flatMap((id) =>

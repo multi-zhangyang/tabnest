@@ -12,7 +12,7 @@ try {
   const url = `chrome-extension://${id}/index.html`
   const setup = await browser.newPage()
   await setup.goto(url)
-  await setup.waitForSelector('.main-tabs[data-ready="true"]')
+  await setup.waitForSelector('.launcher')
   await setup.evaluate(async () => {
     await chrome.bookmarks.create({
       parentId: "1",
@@ -28,7 +28,7 @@ try {
       window.__surfaceFrames = []
       const sample = () => {
         const root = document.getElementById("root")
-        const card = document.querySelector(".heat-cell, .section-card")
+        const card = document.querySelector(".shortcut")
         window.__surfaceFrames.push({
           background: getComputedStyle(document.documentElement)
             .backgroundColor,
@@ -52,7 +52,7 @@ try {
       frames.every(
         (f) =>
           f.background ===
-          (theme === "dark" ? "rgb(17, 17, 17)" : "rgb(245, 245, 245)")
+          (theme === "dark" ? "rgb(22, 23, 28)" : "rgb(246, 247, 250)")
       ),
       "Startup painted the wrong background"
     )
@@ -71,7 +71,7 @@ try {
       )
     const visible = frames.filter((f) => f.phase === "ready" && f.bounds)
     assert.ok(
-      visible.every((f) =>
+      visible.length > 0 && visible.every((f) =>
         ["x", "y", "width", "height"].every(
           (k) => Math.abs(f.bounds[k] - visible[0].bounds[k]) < 0.1
         )
@@ -85,157 +85,22 @@ try {
     })
     await page.close()
   }
-  for (const layout of ["zones", "heat"])
-    for (const latency of [0, 300]) {
-      await setup.evaluate(async (layout) => {
-        await chrome.storage.local.set({
-          "tabnest:settings": {
-            schemaVersion: 1,
-            revision: 1,
-            updatedAt: new Date().toISOString(),
-            data: { layout },
-          },
-        })
-      }, layout)
-      const page = await browser.newPage()
-      currentPage = page
-      page.on("pageerror", (e) => errors.push(e.message))
-      await page.evaluateOnNewDocument((latency) => {
-        const get = chrome.storage.local.get.bind(chrome.storage.local)
-        chrome.storage.local.get = async (...args) => {
-          if (args[0] === "tabnest:settings")
-            await new Promise((resolve) => setTimeout(resolve, latency))
-          return get(...args)
-        }
-        window.__navigationFrames = []
-        const sample = () => {
-          const nav = document.querySelector(".main-tabs")
-          if (nav)
-            window.__navigationFrames.push({
-              ready: nav.dataset.ready === "true",
-              active:
-                nav
-                  .querySelector('[aria-selected="true"]')
-                  ?.getAttribute("aria-label") || null,
-              transitions: nav.getAnimations({ subtree: true }).length,
-              animations: nav
-                .getAnimations({ subtree: true })
-                .map((animation) => ({
-                  type: animation.constructor.name,
-                  property: animation.transitionProperty,
-                  name: animation.animationName,
-                  target: animation.effect?.target?.outerHTML?.slice(0, 700),
-                })),
-            })
-          requestAnimationFrame(sample)
-        }
-        requestAnimationFrame(sample)
-      }, latency)
-      const expected = layout === "zones" ? "文件夹视图" : "书签拼图"
-      for (const navigation of ["new-tab", "reload"]) {
-        currentSample = { layout, latency, navigation }
-        if (navigation === "new-tab") await page.goto(url)
-        else await page.reload()
-        await page.waitForFunction(
-          () =>
-            window.__navigationFrames?.filter((frame) => frame.ready).length >=
-            6
-        )
-        const frames = await page.evaluate(() => window.__navigationFrames)
-        assert.ok(
-          frames.every((f) => !f.active || f.active === expected),
-          "Wrong initial mode was painted"
-        )
-        assert.ok(
-          frames
-            .filter((f) => f.ready)
-            .every((f) => f.active === expected && f.transitions === 0),
-          "Initial mode must not animate"
-        )
-        checks.push({ layout, latency, navigation, frames: frames.length })
-        const themeAnimations = await page.evaluate(() => {
-          document.documentElement.classList.toggle("dark")
-          const animations = document
-            .querySelector(".main-tabs")
-            .getAnimations({ subtree: true }).length
-          document.documentElement.classList.toggle("dark")
-          return animations
-        })
-        assert.equal(
-          themeAnimations,
-          0,
-          "Late theme styles must not animate initial navigation"
-        )
-      }
-      await page.close()
-    }
-  // Storage changes during startup must not let an obsolete read reveal defaults.
-  await setup.evaluate(() =>
-    chrome.storage.local.set({
-      "tabnest:settings": {
-        schemaVersion: 1,
-        revision: 1,
-        updatedAt: new Date().toISOString(),
-        data: { layout: "zones" },
-      },
-    })
-  )
-  const race = await browser.newPage()
-  race.on("pageerror", (e) => errors.push(e.message))
-  await race.evaluateOnNewDocument(() => {
-    const get = chrome.storage.local.get.bind(chrome.storage.local)
-    window.__settingsStarted = 0
-    window.__activeModes = []
-    chrome.storage.local.get = async (...args) => {
-      const value = await get(...args)
-      if (args[0] === "tabnest:settings") {
-        window.__settingsStarted++
-        await new Promise((resolve) => setTimeout(resolve, 300))
-      }
-      return value
-    }
-    const sample = () => {
-      const active = document.querySelector('.main-tabs [aria-selected="true"]')
-      if (active) window.__activeModes.push(active.getAttribute("aria-label"))
-      requestAnimationFrame(sample)
-    }
-    requestAnimationFrame(sample)
-  })
-  await race.goto(url)
-  await race.waitForFunction(() => window.__settingsStarted > 0)
-  await setup.evaluate(() =>
-    chrome.storage.local.set({
-      "tabnest:settings": {
-        schemaVersion: 1,
-        revision: 2,
-        updatedAt: new Date().toISOString(),
-        data: { layout: "zones", showDomain: false },
-      },
-    })
-  )
-  await race.waitForFunction(
-    () => window.__settingsStarted >= 2 && window.__activeModes.length >= 6
-  )
-  assert.ok(
-    await race.evaluate(() =>
-      window.__activeModes.every((mode) => mode === "文件夹视图")
-    ),
-    "Obsolete read revealed the default mode"
-  )
-  checks.push({ name: "concurrent-startup-preferences" })
-  await race.close()
-  // A real user switch still works and propagates to other open tabs.
-  const peer = await browser.newPage()
-  await peer.goto(url)
-  await setup.bringToFront()
-  await setup.locator('[aria-label="书签拼图"]').click()
-  assert.equal(
-    await setup.$eval(".main-tabs", (nav) => nav.dataset.interacted),
-    "true"
-  )
-  await peer.bringToFront()
-  await peer.waitForSelector('[aria-label="书签拼图"][aria-selected="true"]')
-  checks.push({ name: "manual-switch-cross-tab" })
+  // The library is local to its tab. Old persisted layouts always open the homepage.
+  for (const layout of ["zones","heat"]) {
+    currentSample=layout
+    await setup.evaluate(async layout => {
+      await chrome.storage.local.set({"tabnest:settings": {schemaVersion:1,revision:1,updatedAt:new Date().toISOString(),data:{layout}}})
+    },layout)
+    currentPage=await browser.newPage()
+    await currentPage.goto(url)
+    await currentPage.waitForSelector(".shortcut")
+    await currentPage.locator('[aria-label="书签库"]').click()
+    await currentPage.waitForSelector('.section-board')
+    await setup.bringToFront()
+    assert.ok(await setup.$('.launcher'))
+    await currentPage.close()
+    checks.push({name:"legacy-layout-independent-tab",layout})
+  }
   assert.deepEqual(errors, [])
   await mkdir("artifacts", { recursive: true })
   await writeFile(

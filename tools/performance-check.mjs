@@ -107,7 +107,7 @@ try {
       }, scenario)
       const start = performance.now()
       await page.reload({ waitUntil: "domcontentloaded" })
-      await page.waitForSelector(".heat-card")
+      await page.waitForSelector(".shortcut")
       await page.waitForFunction(
         () =>
           Number(getComputedStyle(document.getElementById("root")).opacity) ===
@@ -121,11 +121,11 @@ try {
       )
       const firstCanvasMs = await canvasFrameTime(page)
       const automationStartupMs=Math.round(performance.now()-start)
-      const heatDOM = await page.$$eval(".heat-card", (els) => els.length)
+      const heatDOM = await page.$$eval(".shortcut", (els) => els.length)
       stage = "heat-update"
       const clickTiming = await page.evaluate(async () => {
         window.open = () => null
-        const card = document.querySelector(".heat-card"),
+        const card = document.querySelector(".shortcut"),
           id = card.dataset.bookmarkId,
           count = Number(card.dataset.clicks),
           start = performance.now(),
@@ -147,27 +147,16 @@ try {
           await new Promise((r) => requestAnimationFrame(r))
         }
         const heatUpdateMs = Math.round(performance.now() - start)
-        while (true) {
-          const next = document
-            .querySelector(`[data-bookmark-id="${id}"]`)
-            ?.parentElement.getBoundingClientRect()
-          if (
-            next &&
-            Math.abs(
-              next.width * next.height - initial.width * initial.height
-            ) > 0.1
-          )
-            break
-          if (performance.now() - start > 5000)
-            throw Error("first area change timeout")
-          await new Promise((r) => requestAnimationFrame(r))
-        }
+        await new Promise(resolve=>requestAnimationFrame(resolve))
+        const next = card.parentElement.getBoundingClientRect()
+        if (["x","y","width","height"].some(key => Math.abs(next[key] - initial[key]) > .1))
+          throw Error("Opening a bookmark moved a shortcut")
         return {
           heatUpdateMs,
-          firstAreaChangeMs: Math.round(performance.now() - start),
+          stableFrameMs: Math.round(performance.now() - start),
         }
       })
-      const { heatUpdateMs, firstAreaChangeMs } = clickTiming
+      const { heatUpdateMs, stableFrameMs } = clickTiming
       await page.locator('[aria-label="打开搜索"]').click()
       stage = "search"
       await page.waitForSelector('[aria-label="搜索书签"]')
@@ -240,7 +229,7 @@ try {
       await clearSearch(page)
       stage = "folders"
       const zoneStart = performance.now()
-      await page.locator('[aria-label="文件夹视图"]').click()
+      await page.locator('[aria-label="书签库"]').click()
       await page.waitForSelector(".section-bookmarks .bookmark-card")
       await delay(120)
       const zonesMs = Math.round(performance.now() - zoneStart)
@@ -278,7 +267,7 @@ try {
         automationStartupMs,
         searchMs,
         heatUpdateMs,
-        firstAreaChangeMs,
+        stableFrameMs,
         zonesMs,
         heatDOM,
         searchDOM,
@@ -294,7 +283,7 @@ try {
         "firstCanvasMs",
         "searchMs",
         "heatUpdateMs",
-        "firstAreaChangeMs",
+        "stableFrameMs",
         "zonesMs",
       ].map((key) => [key, percentile(samples.map((s) => s[key]))])
     )
@@ -314,12 +303,12 @@ try {
       cpuRate: Number(process.env.PERF_CPU || 1),
     },
     method:
-      `${runs} fresh pages per scenario; uncached layout; zero heat and deterministic mixed historical heat (80% nonzero, 0–4095 clicks); startup measured in the browser from navigation start through two frames after a valid visible canvas, automation wall time also recorded; first query after search opens; actual storage-backed click update; CPU rate ${Number(process.env.PERF_CPU || 1)}; no network throttling.`,
+      `${runs} fresh pages per scenario; zero heat and deterministic mixed historical heat (80% nonzero, 0–4095 clicks); startup measured in the browser from navigation start through two frames after a visible shortcut row, automation wall time also recorded; first query after search opens; actual storage-backed click update; CPU rate ${Number(process.env.PERF_CPU || 1)}; no network throttling.`,
     targets: {
       firstCanvasMs: Number(process.env.PERF_CPU || 1)===4 ? 3000 : 1500,
       searchMs: Number(process.env.PERF_CPU || 1)===4 ? 200 : 100,
       heatUpdateMs: Number(process.env.PERF_CPU || 1)===4 ? 200 : 100,
-      firstAreaChangeMs: Number(process.env.PERF_CPU || 1)===4 ? 300 : 150,
+      stableFrameMs: Number(process.env.PERF_CPU || 1)===4 ? 300 : 150,
       mountedBookmarks: 250,
     },
     results,
@@ -332,7 +321,7 @@ try {
   )
   await writeFile(
     "artifacts/performance-report.md",
-    `# TabNest performance\n\n${report.device.os} · ${report.device.cpu} · ${report.device.browser}\n\n${report.method}\n\n| Heat | Bookmarks | Folders | Canvas P95 | Search P95 | Click P95 | First area P95 |\n|---|---|---|---|---|---|---|\n${results.map((r) => `| ${r.historicalHeat ? "historical" : "zero"} | ${r.count} | ${r.folders} | ${r.p95.firstCanvasMs} ms | ${r.p95.searchMs} ms | ${r.p95.heatUpdateMs} ms | ${r.p95.firstAreaChangeMs} ms |`).join("\n")}\n`
+    `# TabNest performance\n\n${report.device.os} · ${report.device.cpu} · ${report.device.browser}\n\n${report.method}\n\n| Heat | Bookmarks | Folders | Canvas P95 | Search P95 | Click P95 | Stable frame P95 |\n|---|---|---|---|---|---|---|\n${results.map((r) => `| ${r.historicalHeat ? "historical" : "zero"} | ${r.count} | ${r.folders} | ${r.p95.firstCanvasMs} ms | ${r.p95.searchMs} ms | ${r.p95.heatUpdateMs} ms | ${r.p95.stableFrameMs} ms |`).join("\n")}\n`
   )
   assert.deepEqual(errors, [])
   for (const result of results) {
@@ -341,8 +330,8 @@ try {
       `startup P95 ${result.p95.firstCanvasMs}`
     )
     assert.ok(
-      result.p95.firstAreaChangeMs <= report.targets.firstAreaChangeMs,
-      `first area change P95 ${result.p95.firstAreaChangeMs}`
+      result.p95.stableFrameMs <= report.targets.stableFrameMs,
+      `stable frame P95 ${result.p95.stableFrameMs}`
     )
     assert.ok(result.p95.searchMs <= report.targets.searchMs, `search P95 ${result.p95.searchMs}`)
     assert.ok(

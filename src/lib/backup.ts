@@ -234,6 +234,7 @@ async function restorePreferences(
     if (recent) await mergeRecent(recent)
     await saveSettings({
       ...settings,
+      homeFolderId: ids.get(settings.homeFolderId) || "",
       activeFolderId: ids.get(settings.activeFolderId) || "",
       collapsedSections: settings.collapsedSections.flatMap((id) =>
         ids.has(id) ? [ids.get(id)!] : []
@@ -243,7 +244,7 @@ async function restorePreferences(
     if (typeof window !== "undefined")
       window.dispatchEvent(new Event("tabnest:theme"))
   } catch (cause) {
-    throw new AppError("partial-write", "书签已导入，热度或设置未全部恢复", {
+    throw new AppError("partial-write", "书签已导入，打开记录或设置未全部恢复", {
       cause,
     })
   }
@@ -257,7 +258,7 @@ export function importBackup(
 ) {
   return withLock("bookmarks", async () => {
     const data = parseBackup(JSON.stringify(createBackup(source)))
-    const title = `TabNest · ${new Date().toLocaleDateString("sv-SE")}`
+    const title = `导入书签 · ${new Date().toLocaleDateString("sv-SE")}`
     const before = await fetchBookmarkData()
     parentId = parentId || defaultFolderId(before.folders)
     if (
@@ -453,7 +454,7 @@ async function executeRecoveryPlan(plan: ImportPlan, parentId: string | undefine
     try {
       if (clicks) await mergeClicks(clicks)
       if (recent) await mergeRecent(recent)
-      if (settings) await saveSettings({ ...settings, activeFolderId: "", collapsedSections: [] })
+      if (settings) await saveSettings({ ...settings, activeFolderId: "", homeFolderId: "", collapsedSections: [] })
       if (theme) { saveTheme(theme); window.dispatchEvent(new Event("tabnest:theme")) }
     } catch (cause) { throw new AppError("partial-write", "恢复未全部完成", { cause }) }
   }

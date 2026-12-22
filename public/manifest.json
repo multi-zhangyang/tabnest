@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "TabNest — 书签导航新标签页",
-  "version": "2.7.1",
-  "description": "书签拼图随使用频率生长，文件夹保持井然有序。支持中文搜索、批量整理、本地备份与亮暗主题。",
+  "name": "新标签页",
+  "version": "2.8.0",
+  "description": "打开新标签页，按文件夹浏览书签、固定常用网址。支持中文和拼音搜索、批量整理与本地备份。",
   "chrome_url_overrides": {
     "newtab": "index.html"
   },
@@ -17,6 +17,7 @@
   ],
   "icons": {
     "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },

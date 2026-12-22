@@ -45,7 +45,7 @@ try {
     )
   })
   await page.reload()
-  await page.waitForSelector(".heat-card")
+  await page.waitForSelector(".shortcut")
   await showSearchResults(page, "站点")
   await page.evaluate(() => {
     window.__focusEvents = []

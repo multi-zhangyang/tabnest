@@ -7,7 +7,7 @@ try {
   const id = await browser.installExtension(resolve("dist"))
   const page = await browser.newPage()
   await page.goto(`chrome-extension://${id}/index.html`)
-  await page.waitForSelector(".brand")
+  await page.waitForSelector(".launcher")
   const url = "https://navigation.test/current"
   const bookmark = await page.evaluate(async (url) => {
     await chrome.storage.local.set({

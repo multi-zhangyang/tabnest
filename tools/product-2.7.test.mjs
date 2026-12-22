@@ -1,7 +1,6 @@
 import { test, after } from "node:test"
 import assert from "node:assert/strict"
 import { createServer } from "vite"
-import { assertMotion, assertTiled } from "./heat-assertions.mjs"
 const values = new Map()
 globalThis.localStorage = {
   getItem: (k) => values.get(k) ?? null,
@@ -18,8 +17,6 @@ const recent = await server.ssrLoadModule("/src/lib/recent.ts")
 const prefs = await server.ssrLoadModule("/src/lib/preferences.ts")
 const search = await server.ssrLoadModule("/src/lib/search.ts")
 const backup = await server.ssrLoadModule("/src/lib/backup.ts")
-const heat = await server.ssrLoadModule("/src/lib/heat-layout.ts")
-const motion = await server.ssrLoadModule("/src/lib/heat-motion.ts")
 const book = (id, url = "https://" + id + ".test/") => ({
   id,
   title: "站点",
@@ -87,6 +84,8 @@ test("search uses relevance then heat, recent and stable order with exact titles
     hits.map((x) => x.id),
     ["b", "c", "a", "d", "e"]
   )
+  assert.deepEqual(search.searchBookmarks(index,"站点",new Float64Array([0,5,0,0,999]),
+    [{ url: items[2].url, openedAt: 100 }]),hits)
 })
 test("full JSON includes optional recents while old backups and plain exports remain compatible", async () => {
   values.clear()
@@ -121,78 +120,5 @@ test("recent storage failure cannot change the independently persisted click cou
     assert.equal((await prefs.loadClicks())["https://a.test"], 1)
   } finally {
     globalThis.localStorage.setItem = setter
-  }
-})
-test("edited URLs invalidate heat snapshots without touching click data", () => {
-  const items = Array.from({ length: 24 }, (_, i) => book("url-edit" + i))
-  const first = heat.heatCanvas(items, {}, 1348, 684)
-  const changed = items.map((b, i) =>
-    i === 0 ? { ...b, url: "https://changed.test/" } : b
-  )
-  const next = heat.heatCanvas(
-    changed,
-    { "https://changed.test/": 10 },
-    1348,
-    684,
-    8,
-    1,
-    first.snapshot
-  )
-  assert.notEqual(next.snapshot.key, first.snapshot.key)
-  assert.equal(next.snapshot.regions[0].urls[0], changed[0].url)
-})
-test("cache corruption and unsupported old cache leave valid production layouts usable", async () => {
-  values.clear()
-  const items = Array.from({ length: 24 }, (_, i) => book("cache" + i))
-  const first = heat.heatCanvas(items, {}, 1348, 684)
-  const invalid = structuredClone(first.snapshot)
-  invalid.scale = NaN
-  heat.hydrateHeatTopologies([[invalid.key, invalid]])
-  assert.equal(heat.heatCanvas(items, {}, 1348, 684).snapshot.scale, 1)
-  values.set(heat.HEAT_CACHE_KEY, "{broken")
-  heat.hydrateHeatTopologies()
-  await heat.persistHeatTopologies()
-  assert.ok(JSON.parse(values.get(heat.HEAT_CACHE_KEY)).length <= 4)
-})
-
-test("persisting unchanged heat preserves the accepted snapshot for incremental clicks", async () => {
-  values.clear()
-  const items = Array.from({ length: 48 }, (_, i) =>
-    book("persist-identity" + i)
-  )
-  const first = heat.heatCanvas(items, {}, 1348, 684)
-  await heat.persistHeatTopologies()
-  const next = heat.heatCanvas(items, { [items[0].url]: 1 }, 1348, 684)
-  await heat.persistHeatTopologies()
-  assert.equal(
-    heat.savedHeatSnapshot({
-      items,
-      clicks: {},
-      width: 1348,
-      available: 684,
-      gap: 8,
-      scale: 1,
-    }),
-    next.snapshot
-  )
-  assert.ok(
-    next.boxes[0].width * next.boxes[0].height >=
-      first.boxes[0].width * first.boxes[0].height
-  )
-})
-test("duplicate bookmarks change heat together and keep a safe retarget path", () => {
-  const items = Array.from({ length: 24 }, (_, i) => book("duplicate" + i))
-  items[1].url = items[0].url
-  let last = heat.heatCanvas(items, {}, 1348, 684)
-  for (const count of [1, 2, 5, 100, 1000000]) {
-    const next = heat.heatCanvas(items, { [items[0].url]: count }, 1348, 684)
-    for (const i of [0, 1])
-      assert.ok(
-        next.boxes[i].width * next.boxes[i].height >=
-          last.boxes[i].width * last.boxes[i].height - 1e-4
-      )
-    assertTiled(next)
-    assertMotion(heat, motion, last, next)
-    last = next
   }
 })

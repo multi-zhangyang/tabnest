@@ -107,8 +107,8 @@ try {
         document.querySelector('[aria-label^="根目录书签"]').dataset.clicks
       ) === 2
   )
-  checks.push("actual-clicks-and-cross-tab-heat")
-  await page.click('[aria-label="文件夹视图"]')
+  checks.push("actual-clicks-and-cross-tab-statistics")
+  await page.click('[aria-label="书签库"]')
   await page.waitForSelector(".section-board")
   await page.waitForFunction(
     () => !document.querySelector(".view-panel[data-switching]")
@@ -118,7 +118,7 @@ try {
     2
   )
   assert.equal(await page.$(".folder-sidebar"), null)
-  assert.equal(await page.$(".heat-card"), null)
+  assert.equal(await page.$(".shortcut"), null)
   assert.equal(
     await page.$eval(
       `[data-bookmark-id="${fixture.rootBookmark}"]`,
@@ -160,12 +160,14 @@ try {
   await page.keyboard.press("Escape")
   await page.click('[aria-label="文件夹列表"]')
   await otherPage.bringToFront()
+  await otherPage.click('[aria-label="书签库"]')
   await otherPage.waitForSelector('.section-board[data-layout="list"]')
   await otherPage.waitForFunction(() => !document.querySelector(".view-panel[data-switching]"))
   await otherPage.locator('[aria-label="收起文件夹 子文件夹"]').click()
   await page.bringToFront()
   await page.waitForSelector('[aria-label="展开文件夹 子文件夹"]')
   await page.reload({ waitUntil: "networkidle0" })
+  await page.click('[aria-label="书签库"]')
   assert.equal(
     await page.$(`[data-bookmark-id="${fixture.childBookmark}"]`),
     null
@@ -232,8 +234,8 @@ try {
     false
   )
   checks.push("native-folder-move-rename-recursive-delete")
-  await page.click('[aria-label="书签拼图"]')
-  await page.waitForSelector(".heat-card")
+  await page.click('[aria-label="返回首页"]')
+  await page.waitForSelector(".shortcut")
   await mkdir("artifacts", { recursive: true })
   await page.screenshot({ path: "artifacts/extension-loaded.png" })
   await page.evaluate((id) => chrome.bookmarks.remove(id), fixture.rootBookmark)
@@ -242,7 +244,7 @@ try {
   )
   const newtab = await browser.newPage()
   await newtab.goto("chrome://newtab")
-  await newtab.waitForSelector(".brand")
+  await newtab.waitForSelector(".launcher")
   const report = {
     extensionId: id,
     manifestVersion: 3,

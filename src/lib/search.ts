@@ -46,34 +46,36 @@ export function createFolderSearchIndex(folders: BookmarkFolder[]) {
 export function searchBookmarks(
   index: ReturnType<typeof createSearchIndex>,
   query: string,
-  clicks: Record<string, number> = {},
+  clicks: Record<string, number> | Float64Array = {},
   recent: RecentOpen[] = []
 ) {
   const tokens = queryTokens(query)
   if (!tokens.length) return index.map((entry) => entry.item)
   const phrase = tokens.join(" ")
   const lastOpened = new Map(recent.map((row) => [row.url, row.openedAt]))
-  return index
-    .flatMap((entry) => {
-      let score =
-        entry.title === phrase ? 100 : entry.title.startsWith(phrase) ? 40 : 0
-      for (const token of tokens) {
-        if (entry.title.includes(token)) score += 12
-        else if (entry.url.includes(token)) score += 6
-        else if (entry.path.includes(token)) score += 2
-        else if (entry.latin.includes(token)) score += 4
-        else return []
-      }
-      return [
-        {
-          item: entry.item,
-          score,
-          exact: entry.title === phrase,
-          clicks: clicks[entry.item.url] || 0,
-          opened: lastOpened.get(entry.canonicalUrl) || 0,
-        },
-      ]
+  const ranked = []
+  entries: for (const [position, entry] of index.entries()) {
+    let score =
+      entry.title === phrase ? 100 : entry.title.startsWith(phrase) ? 40 : 0
+    for (const token of tokens) {
+      if (entry.title.includes(token)) score += 12
+      else if (entry.url.includes(token)) score += 6
+      else if (entry.path.includes(token)) score += 2
+      else if (entry.latin.includes(token)) score += 4
+      else continue entries
+    }
+    ranked.push({
+      item: entry.item,
+      score,
+      exact: entry.title === phrase,
+      clicks:
+        clicks instanceof Float64Array
+          ? clicks[position]
+          : clicks[entry.item.url] || 0,
+      opened: lastOpened.get(entry.canonicalUrl) || 0,
     })
+  }
+  return ranked
     .sort(
       (a, b) =>
         Number(b.exact) - Number(a.exact) ||

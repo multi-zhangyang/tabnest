@@ -1,185 +1,123 @@
 import assert from "node:assert/strict"
-import { writeFile } from "node:fs/promises"
-import axe from "axe-core"
+import { mkdir, writeFile } from "node:fs/promises"
 import { AxePuppeteer } from "@axe-core/puppeteer"
+import axe from "axe-core"
 import { launchBrowser, openPreview, servePreview } from "./runtime.mjs"
 
-const preview = await servePreview(),
-  browser = await launchBrowser()
-const checks = [],
-  errors = []
+const server = await servePreview()
+const browser = await launchBrowser()
+const errors = [],
+  checks = []
 try {
+  await mkdir("artifacts", { recursive: true })
   const page = await browser.newPage()
   page.on("pageerror", (e) => errors.push(e.message))
+  await openPreview(page, server.url, { waitUntil: "networkidle0" })
   for (const theme of ["light", "dark"]) {
-    await openPreview(page, preview.url)
-    await page.evaluate((theme) => {
-      localStorage.setItem("theme", theme)
-      localStorage.removeItem("tabnest:clicks")
-      const settings = JSON.parse(
-        localStorage.getItem("tabnest:settings") || "null"
-      )
-      localStorage.setItem(
-        "tabnest:settings",
-        JSON.stringify({
-          schemaVersion: 1,
-          revision: (settings?.revision || 0) + 1,
-          updatedAt: new Date().toISOString(),
-          data: { ...settings?.data, layout: "heat", newTab: true },
-        })
-      )
+    await page.evaluate((value) => {
+      localStorage.setItem("theme", value)
     }, theme)
     await page.reload({ waitUntil: "networkidle0" })
-    await page.waitForSelector(".heat-card")
-    await page.waitForFunction(
-      () =>
-        document.documentElement.dataset.startup === "ready" &&
-        Number(getComputedStyle(document.querySelector("#root")).opacity) === 1
+    await page.waitForSelector(".shortcut")
+    assert.equal(await page.$(".heat-canvas"), null)
+    assert.equal(await page.title(), "新标签页")
+    assert.equal(
+      await page.evaluate(() => document.body.textContent.includes("TabNest")),
+      false
     )
-    const initial = await page.$$eval(".heat-card", (nodes) =>
-      nodes.map((el) => ({
-        url: el.href,
-        background: getComputedStyle(el.querySelector(".bookmark-surface"))
-          .backgroundImage,
-        color: getComputedStyle(el.querySelector(".bookmark-surface"))
-          .backgroundColor,
-        decoration: getComputedStyle(
-          el.querySelector(".bookmark-surface"),
-          "::after"
-        ).content,
-      }))
+    const artwork = await page.evaluate(async () => {
+      const images = [...document.querySelectorAll(".shortcut .site-icon img")]
+      await Promise.all(images.map((image) => image.decode()))
+      return images.filter(
+        (image) =>
+          image.src.startsWith(location.origin + "/shortcuts/") &&
+          image.naturalWidth === 256
+      ).length
+    })
+    assert.equal(
+      artwork,
+      await page.$$eval(".shortcut", (nodes) => nodes.length)
     )
-    assert.ok(
-      initial.every((x) => x.background === "none" && x.decoration === "none"),
-      "Discarded backgrounds or decorations remain"
-    )
-    assert.ok(
-      initial.every((x) => {
-        const rgb = x.color.match(/[\d.]+/g).map(Number)
-        return rgb[0] === rgb[1] && rgb[1] === rgb[2]
-      }),
-      "Mosaic surfaces must follow the neutral theme"
-    )
-    await page.mouse.move(0, 0)
-    await page.screenshot({ path: `artifacts/palette-${theme}.png` })
-    const accessibility = await new AxePuppeteer(page, axe.source)
+    const audit = await new AxePuppeteer(page, axe.source)
       .withTags(["wcag2a", "wcag2aa"])
       .analyze()
     assert.deepEqual(
-      accessibility.violations,
-      [],
-      JSON.stringify(accessibility.violations)
+      audit.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+      []
     )
-    await page.evaluate(() => {
-      window.open = () => null
-      window.__pointerFrames = []
-      window.__watchingPointer = true
-      const sample = () => {
-        const card = document.querySelector(".heat-card")
-        window.__pointerFrames.push({
-          clicks: Number(card.dataset.clicks),
-          shadow: getComputedStyle(card).boxShadow,
-          outline: getComputedStyle(card).outlineWidth,
-          outlineStyle: getComputedStyle(card).outlineStyle,
-          focusVisible: card.matches(":focus-visible"),
-          animations: card.getAnimations().length,
-        })
-        if (window.__watchingPointer) requestAnimationFrame(sample)
-      }
-      requestAnimationFrame(sample)
-    })
-    await page.click(".heat-card")
-    await page.keyboard.down("Control")
-    await page.click(".heat-card")
-    await page.keyboard.up("Control")
-    await new Promise((r) => setTimeout(r, 400))
-    const frames = await page.evaluate(() => {
-      window.__watchingPointer = false
-      return window.__pointerFrames
-    })
-    await writeFile(
-      `artifacts/pointer-${theme}.json`,
-      JSON.stringify(frames, null, 2)
-    )
-    assert.ok(frames.length >= 10)
-    assert.ok(
-      frames.every(
-        (f) =>
-          f.shadow === "none" &&
-          (f.outlineStyle === "none" || f.outline === "0px") &&
-          f.animations === 0 &&
-          !f.focusVisible
-      ),
-      "Pointer activation painted an external ring"
-    )
-    assert.ok(
-      frames.at(-1).clicks > frames[0].clicks,
-      "Click was not persisted"
-    )
-    await page.mouse.move(0, 0)
-    await page.evaluate(() => document.activeElement.blur())
+    for (const [width, height] of [
+      [1440, 900],
+      [1920, 800],
+      [1280, 720],
+      [1024, 768],
+      [768, 1024],
+      [390, 844],
+      [320, 568],
+      [320, 400],
+    ]) {
+      await page.setViewport({ width, height })
+      await page.evaluate(
+        () =>
+          new Promise((r) =>
+            requestAnimationFrame(() => requestAnimationFrame(r))
+          )
+      )
+      const geometry = await page.evaluate(() => {
+        const rect = (s) => document.querySelector(s).getBoundingClientRect()
+        const links = [...document.querySelectorAll(".shortcut")]
+        const box = rect(".launcher")
+        return {
+          width: document.documentElement.scrollWidth,
+          height: document.documentElement.scrollHeight,
+          count: links.length,
+          titles: links.every((link) => {
+            const icon = link
+              .querySelector(".site-icon")
+              .getBoundingClientRect()
+            const text = link
+              .querySelector(".bookmark-title")
+              .getBoundingClientRect()
+            return (
+              Math.abs(text.x + text.width / 2 - icon.x - icon.width / 2) < 1 &&
+              text.bottom <= box.bottom &&
+              text.left >= 0 &&
+              text.right <= innerWidth
+            )
+          }),
+          separated:
+            rect(".search-trigger").bottom < rect(".launcher-links").top &&
+            rect(".launcher-links").bottom <= rect(".folder-dock").top &&
+            rect(".folder-dock").right <= innerWidth,
+        }
+      })
+      assert.equal(geometry.width, width)
+      if (height >= 560) assert.equal(geometry.height, height)
+      assert.ok(geometry.count >= 3 && geometry.count <= 24)
+      assert.ok(
+        geometry.titles && geometry.separated,
+        JSON.stringify({ theme, width, height, geometry })
+      )
+      checks.push({ theme, width, height, shortcuts: geometry.count })
+    }
     await page.keyboard.press("Tab")
-    await page.evaluate(() => document.querySelector(".heat-card").focus())
+    await page.focus(".shortcut")
     assert.ok(
       await page.$eval(
-        ".heat-card",
-        (el) =>
-          el.matches(":focus-visible") &&
-          getComputedStyle(el).boxShadow !== "none"
-      ),
-      "Keyboard focus must remain visible"
+        ".shortcut",
+        (link) =>
+          link.matches(":focus-visible") &&
+          getComputedStyle(link.querySelector(".site-icon")).outlineStyle !==
+            "none"
+      )
     )
-    await page.reload({ waitUntil: "networkidle0" })
-    const restored = await page.$$eval(".heat-card", (nodes) =>
-      nodes.map((el) => ({
-        url: el.href,
-        background: getComputedStyle(el.querySelector(".bookmark-surface"))
-          .backgroundImage,
-        color: getComputedStyle(el.querySelector(".bookmark-surface"))
-          .backgroundColor,
-        decoration: getComputedStyle(
-          el.querySelector(".bookmark-surface"),
-          "::after"
-        ).content,
-      }))
-    )
-    assert.deepEqual(
-      restored,
-      initial,
-      "Surface identity changed after heat or refresh"
-    )
-    await page.locator('[aria-label="文件夹视图"]').click()
-    const neutral = await page.$$eval(
-      ".section-bookmarks .bookmark-card",
-      (nodes) =>
-        nodes.every(
-          (el) =>
-            getComputedStyle(el.querySelector(".bookmark-surface"))
-              .backgroundImage === "none"
-        )
-    )
-    assert.ok(neutral, "Mosaic colors leaked into folder view")
-    checks.push({
-      theme,
-      frames: frames.length,
-      neutralSurfaces: initial.length,
-      accessibilityViolations: 0,
-    })
   }
   assert.deepEqual(errors, [])
-  const report = {
-    recordedAt: new Date().toISOString(),
-    platform: process.platform,
-    browser: await browser.version(),
-    checks,
-    errors,
-  }
   await writeFile(
     "artifacts/surface-check.json",
-    JSON.stringify(report, null, 2) + "\n"
+    JSON.stringify({ checks, errors }, null, 2)
   )
-  console.log(JSON.stringify({ checks, errors }))
+  console.log(JSON.stringify({ passed: checks.length, errors }))
 } finally {
   await browser.close()
-  await preview.close()
+  await server.close()
 }

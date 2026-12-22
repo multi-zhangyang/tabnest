@@ -173,6 +173,7 @@ const Context = createContext<Management | null>(null)
 export const useBookmarkManagement = () => useContext(Context)
 
 export function BookmarkManagement({
+  selectionEnabled,
   items,
   folders,
   onMoved,
@@ -184,8 +185,13 @@ export function BookmarkManagement({
   onMoved: () => Promise<void>
   onDelete: (items: BookmarkItem[]) => void
   children: ReactNode
+  selectionEnabled: boolean
 }) {
   const value = useManagementState(items, folders, onMoved, onDelete)
+  const { clear } = value
+  useEffect(() => {
+    if (!selectionEnabled) clear()
+  }, [selectionEnabled, clear])
   return (
     <Context.Provider value={value}>
       {children}

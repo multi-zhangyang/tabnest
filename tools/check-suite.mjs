@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process"
 import { readFile, writeFile } from "node:fs/promises"
-const names=["startup","virtual-focus","browser","extension","scroll","ui-details","surfaces","product","upgrade","mosaic","heat-growth","navigation","memory","view-switch","faults","quality-browser","package"]
-const scripts={"ui-details":"ui-detail",surfaces:"surface",upgrade:"upgrade-ui",package:"package",mosaic:"mosaic-layout",faults:"fault"}
+const names=["startup","virtual-focus","browser","extension","scroll","ui-details","surfaces","icons","product","upgrade","navigation","memory","view-switch","faults","quality-browser","package"]
+const scripts={"ui-details":"ui-detail",surfaces:"surface",icons:"icon",upgrade:"upgrade-ui",package:"package",faults:"fault"}
 const run=(name,args)=>new Promise((resolve,reject)=>{
  const child=spawn(process.execPath,["tools/run-check.mjs",name,process.execPath,...args],{stdio:"inherit",windowsHide:true,env:process.env})
  child.on("error",reject);child.on("exit",code=>code===0?resolve():reject(Error(`${name} failed (${code})`)))

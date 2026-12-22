@@ -1,19 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!--
-    TabNest 标识:「巢」托住书签。
-    一条向上开口的粗弧是巢,里面两张错落叠放的圆角卡片是被收进来的书签——
-    也暗合产品里「按热度有大小」的排布。纯几何、无描边依赖,缩小到 16px 仍可辨认。
-  -->
   <defs>
-    <linearGradient id="tn-tile" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#3B3B45"/>
-      <stop offset="1" stop-color="#191920"/>
+    <linearGradient id="blue" x1="0.15" y1="0" x2="0.84" y2="1">
+      <stop stop-color="#41bffd"/>
+      <stop offset=".52" stop-color="#2376f8"/>
+      <stop offset="1" stop-color="#6343ea"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#fff" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#193098" stop-opacity=".16"/>
     </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="15" fill="url(#tn-tile)"/>
-  <g fill="none" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round">
-    <path d="M11 35 C 11 51, 53 51, 53 35"/>
+  <path fill="url(#blue)" stroke="url(#rim)" d="M32 .5C47 .5 54 .5 59 6S63.5 18 63.5 32 64 53 59 58 47 63.5 32 63.5 10 63.5 5 58 .5 46 .5 32 0 11 5 6 17 .5 32 .5Z"/>
+  <g fill="white">
+    <rect x="11" y="11" width="18" height="18" rx="5" fill-opacity=".95"/>
+    <rect x="11" y="35" width="18" height="18" rx="5" fill-opacity=".74"/>
+    <rect x="35" y="35" width="18" height="18" rx="5" fill-opacity=".95"/>
+    <path d="M43 8Q44 5 45 8C47 15 49 17 55 19Q58 20 55 21C49 23 47 25 45 31Q44 34 43 31C41 25 39 23 33 21Q30 20 33 19C39 17 41 15 43 8Z"/>
   </g>
-  <rect x="17.5" y="14" width="15.5" height="21" rx="5" fill="#FFFFFF"/>
-  <rect x="35" y="21" width="12" height="16" rx="4.2" fill="#FFFFFF" opacity="0.58"/>
 </svg>

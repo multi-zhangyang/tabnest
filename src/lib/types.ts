@@ -28,7 +28,6 @@ export type BookmarkFolder = {
 export type SortKey = "default" | "name"
 export type Density = "compact" | "standard" | "loose"
 export type IconMode = "favicon" | "none"
-export type LayoutMode = "zones" | "heat"
 export type FontScale = "s" | "m" | "l"
 
 export type AppSettings = {
@@ -37,7 +36,8 @@ export type AppSettings = {
   iconMode: IconMode
   showDomain: boolean
   collapsedSections: string[]
-  layout: LayoutMode
+  pinnedUrls: string[]
+  homeFolderId: string
   fontScale: FontScale
   cardScale: number
   newTab: boolean

@@ -132,12 +132,12 @@ export function ThemeProvider({
       root.classList.add(resolvedTheme)
       root.style.colorScheme = resolvedTheme
       root.style.backgroundColor =
-        resolvedTheme === "dark" ? "#111111" : "#f5f5f5"
+        resolvedTheme === "dark" ? "#16171c" : "#f6f7fa"
       root
         .querySelector('meta[name="theme-color"]')
         ?.setAttribute(
           "content",
-          resolvedTheme === "dark" ? "#111111" : "#f5f5f5"
+          resolvedTheme === "dark" ? "#16171c" : "#f6f7fa"
         )
 
       if (restoreTransitions) {

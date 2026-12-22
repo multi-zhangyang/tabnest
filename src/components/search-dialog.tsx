@@ -1,6 +1,7 @@
-import { useRef } from "react"
+import { useMemo, useRef } from "react"
 import { ArrowDownLeft, ArrowUpRight, Folder, Search } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
+import { Button } from "./ui/button"
 import {
   Dialog,
   DialogContent,
@@ -54,7 +55,10 @@ export default function SearchDialog({
   const composing = useRef(false)
   const previousFocus = useRef(document.activeElement as HTMLElement | null)
   const navigating = useRef(false)
-  const byId = new Map(folders.map((folder) => [folder.id, folder.path]))
+  const byId = useMemo(
+    () => new Map(folders.map((folder) => [folder.id, folder.path])),
+    [folders]
+  )
   const tokens = queryTokens(search.query)
   const commands = actions.filter((action) =>
     tokens.every((token) => action.label.toLocaleLowerCase().includes(token))
@@ -64,7 +68,11 @@ export default function SearchDialog({
     search.closePalette()
     requestAnimationFrame(action)
   }
-  const bookmarks = search.pending ? [] : search.query.trim() ? search.results.slice(0, 50) : search.recentResults
+  const bookmarks = search.pending
+    ? []
+    : search.query.trim()
+      ? search.results.slice(0, 50)
+      : search.recentResults
   return (
     <Dialog
       open
@@ -75,6 +83,9 @@ export default function SearchDialog({
       <DialogContent
         className="search-dialog translate-x-0 translate-y-0"
         aria-describedby={undefined}
+        style={
+          { "--pixel-ratio": window.devicePixelRatio } as React.CSSProperties
+        }
         showCloseButton={false}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
@@ -112,9 +123,10 @@ export default function SearchDialog({
           }}
         >
           <CommandInput
+            prominent
             value={search.query}
             onValueChange={search.change}
-            placeholder="搜索书签、文件夹或操作…"
+            placeholder="搜索书签、文件夹或操作"
             aria-label="搜索书签"
             autoFocus
             onCompositionStart={() => {
@@ -124,6 +136,14 @@ export default function SearchDialog({
               composing.current = false
             }}
           />
+          <Button
+            className="search-close"
+            aria-label="关闭搜索"
+            variant="ghost"
+            onClick={search.closePalette}
+          >
+            Esc
+          </Button>
           <CommandList
             className="search-command-list"
             aria-busy={search.pending}
@@ -143,7 +163,7 @@ export default function SearchDialog({
                     className="search-command-item"
                     onSelect={() => choose(() => onOpen(item, target.current))}
                   >
-                    <Favicon url={item.url} label={item.title} />
+                    <Favicon artwork url={item.url} label={item.title} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">
                         <Highlight text={item.title} query={search.query} />
@@ -160,16 +180,18 @@ export default function SearchDialog({
                 ))}
               </CommandGroup>
             )}
-            {!search.pending && !!search.query.trim() && !!search.results.length && (
-              <CommandGroup>
-                <CommandItem value="all-results" onSelect={search.showAll}>
-                  <Search />
-                  <span className="flex-1">全部结果</span>
-                  <Badge variant="secondary">{search.results.length}</Badge>
-                  <ArrowDownLeft />
-                </CommandItem>
-              </CommandGroup>
-            )}
+            {!search.pending &&
+              !!search.query.trim() &&
+              !!search.results.length && (
+                <CommandGroup>
+                  <CommandItem value="all-results" onSelect={search.showAll}>
+                    <Search />
+                    <span className="flex-1">全部结果</span>
+                    <Badge variant="secondary">{search.results.length}</Badge>
+                    <ArrowDownLeft />
+                  </CommandItem>
+                </CommandGroup>
+              )}
             {!search.pending && !!search.folderResults.length && (
               <>
                 <CommandSeparator />

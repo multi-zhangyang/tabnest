@@ -64,7 +64,7 @@ async function seedPreview(count) {
     localStorage.setItem("tabnest:settings", JSON.stringify({ layout: "heat" }))
   }, fixture(count))
   await page.reload({ waitUntil: "networkidle0" })
-  await page.waitForSelector(".heat-card")
+  await page.waitForSelector(".shortcut")
 }
 
 async function startProbe() {
@@ -73,7 +73,7 @@ async function startProbe() {
   await page.evaluate(() => {
     const elements = [
       ...document.querySelectorAll(
-        ".app-header, .main-content, .heat-canvas, .section-slot, .bookmark-card"
+        ".app-header, .main-content, .launcher-links, .section-slot, .bookmark-card"
       ),
     ]
     const bounds = (el) => {
@@ -191,7 +191,7 @@ async function headerOverlays(prefix) {
     await clickLabel("外观与偏好")
     await modalBehavior()
   })
-  await checkOverlay(`${prefix}/stats`, async () => {
+  if(await page.$('[aria-label="统计"]')) await checkOverlay(`${prefix}/stats`, async () => {
     await clickLabel("统计")
     await modalBehavior()
   })
@@ -288,12 +288,15 @@ try {
   await journeys("single-screen")
 
   await seedPreview(180)
-  for (const layout of ["heat", "zones"]) {
-    await clickLabel(layout === "heat" ? "书签拼图" : "文件夹视图")
+  await headerOverlays("home")
+  await journeys("home")
+  {
+    const layout = "zones"
+    await clickLabel("书签库")
     await delay(350)
     await page.evaluate(() => scrollTo(0, 0))
     await headerOverlays(`${layout}/top`)
-    if (layout === "zones") {
+    {
       await checkOverlay("zones/folder-menu", async () => {
         await clickLabel("AI-Space文件夹操作")
         await page.waitForSelector('[role="menu"]')
@@ -359,11 +362,13 @@ try {
       )
     )
   })
-  await page.waitForFunction(
-    () => document.querySelectorAll(".bookmark-card").length === 180
-  )
-  for (const layout of ["heat", "zones"]) {
-    await clickLabel(layout === "heat" ? "书签拼图" : "文件夹视图")
+  await page.waitForSelector(".shortcut")
+  await headerOverlays("extension/home")
+  await journeys("extension/home")
+  await clickLabel("书签库")
+  await page.waitForFunction(()=>document.querySelectorAll(".bookmark-card").length===180)
+  {
+    const layout = "zones"
     await delay(350)
     await page.evaluate(() => scrollTo(0, 420))
     await headerOverlays(`extension/${layout}`)

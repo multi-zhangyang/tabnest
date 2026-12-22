@@ -165,6 +165,7 @@ try {
     )
     checks.push(`native-open-${target}`)
   }
+  await page.locator('[aria-label="书签库"]').click()
   await page.evaluate(({ items, target }) => {
     const transfer = new DataTransfer()
     const source = document.querySelector(`[data-bookmark-id="${items[0].id}"]`)
@@ -378,10 +379,10 @@ try {
     backup.groups.reduce((sum, group) => sum + group.items.length, 0) * 2
   )
   checks.push("complete-backup-native-export-import-remaps-folder-preferences")
-  await page.locator('[aria-label="书签拼图"]').click()
+  await page.locator('[aria-label="返回首页"]').click()
   await delay(300)
   const positions = () =>
-    page.$$eval(".heat-card", (els) =>
+    page.$$eval(".shortcut", (els) =>
       els.map((el) => {
         const r = el.getBoundingClientRect()
         return [
@@ -394,7 +395,8 @@ try {
   await page.reload({ waitUntil: "networkidle0" })
   await delay(300)
   assert.deepEqual(await positions(), beforeReload)
-  checks.push("heat-topology-persists-across-new-page")
+  checks.push("homepage-positions-persist-across-new-page")
+  await page.locator('[aria-label="书签库"]').click()
   await page.setViewport({ width: 320, height: 640 })
   await delay(300)
   await page.locator('[aria-label="选择书签"]').click()
@@ -424,7 +426,6 @@ try {
   checks.push("narrow-selection-toolbar-bounds")
   await page.setViewport({ width: 1440, height: 900 })
   await page.locator('[aria-label="退出多选"]').click()
-  await page.locator('[aria-label="文件夹视图"]').click()
   await mkdir("artifacts", { recursive: true })
   await page.screenshot({ path: "artifacts/product-sections.png" })
   assert.deepEqual(errors, [])

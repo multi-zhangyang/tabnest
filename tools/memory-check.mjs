@@ -62,7 +62,7 @@ try {
     save("tabnest:clicks", {})
   })
   await page.reload()
-  await page.waitForSelector(".heat-card")
+  await page.waitForSelector(".shortcut")
   const client = await page.createCDPSession()
   const sample = async (phase) => {
     await client.send("HeapProfiler.collectGarbage")

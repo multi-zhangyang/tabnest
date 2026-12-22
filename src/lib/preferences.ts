@@ -11,7 +11,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   iconMode: "favicon",
   showDomain: true,
   collapsedSections: [],
-  layout: "heat",
+  pinnedUrls: [],
+  homeFolderId: "",
   fontScale: "m",
   cardScale: 1,
   newTab: true,
@@ -28,7 +29,6 @@ export function clampSettings(raw: unknown): AppSettings {
     sort: ["default", "name"],
     density: ["compact", "standard", "loose"],
     iconMode: ["favicon", "none"],
-    layout: ["heat", "zones"],
     fontScale: ["s", "m", "l"],
     folderLayout: ["grid", "list"],
   } as const
@@ -38,6 +38,17 @@ export function clampSettings(raw: unknown): AppSettings {
   }
   for (const key of ["showDomain", "newTab", "onlineIcons"] as const)
     if (typeof value[key] === "boolean") result[key] = value[key]
+  // The old layout preference is ignored. Views now belong to the current tab.
+  if (typeof value.homeFolderId === "string")
+    result.homeFolderId = value.homeFolderId
+  if (Array.isArray(value.pinnedUrls))
+    result.pinnedUrls = [
+      ...new Set(
+        value.pinnedUrls.filter(
+          (url): url is string => typeof url === "string" && !!safeUrl(url)
+        )
+      ),
+    ]
   if (typeof value.activeFolderId === "string")
     result.activeFolderId = value.activeFolderId
   if (Array.isArray(value.collapsedSections))
@@ -69,32 +80,29 @@ export function validateClicks(raw: unknown): Record<string, number> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw))
     throw new Error("Invalid clicks")
   return Object.fromEntries(
-    Object.entries(raw).filter(
-      ([key, value]) => {
-        let valid = validClickUrls.has(key)
-        if (!valid && safeUrl(key)) {
-          valid = true
-          if (validClickUrls.size >= 25000) validClickUrls.clear()
-          validClickUrls.add(key)
-        }
-        return valid &&
+    Object.entries(raw).filter(([key, value]) => {
+      let valid = validClickUrls.has(key)
+      if (!valid && safeUrl(key)) {
+        valid = true
+        if (validClickUrls.size >= 25000) validClickUrls.clear()
+        validClickUrls.add(key)
+      }
+      return (
+        valid &&
         typeof value === "number" &&
         Number.isSafeInteger(value) &&
         value >= 0
-      }
-    )
+      )
+    })
   )
 }
 const initialClicks = () => (isExtension ? {} : { ...DEMO_CLICKS })
-const clickDeltas = new WeakMap<Record<string, number>, string[]>()
-export const changedClickUrls = (clicks: Record<string, number>) => clickDeltas.get(clicks)
-export const markClickUrls = (clicks: Record<string, number>, urls: string[]) => clickDeltas.set(clicks, urls)
 export function loadClicks() {
   return readDocument(STORAGE_KEYS.clicks, initialClicks, validateClicks)
 }
 export async function bumpClick(url: string) {
   if (!safeUrl(url)) throw new AppError("invalid-data", "网址无效")
-  const next = await updateDocument(
+  return updateDocument(
     STORAGE_KEYS.clicks,
     initialClicks,
     validateClicks,
@@ -103,8 +111,6 @@ export async function bumpClick(url: string) {
       [url]: Math.min(Number.MAX_SAFE_INTEGER, (current[url] || 0) + 1),
     })
   )
-  clickDeltas.set(next, [url])
-  return next
 }
 
 export function mergeClicks(incoming: Record<string, number>) {

@@ -6,17 +6,17 @@ const duration=Number(process.env.SOAK_MS || 1800000), started=Date.now(),checks
 const browser=await launchBrowser({pipe:true,enableExtensions:true})
 try{
  const id=await browser.installExtension(resolve('dist')),url=`chrome-extension://${id}/index.html`
- let page=await browser.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.waitForSelector('.brand')
+ let page=await browser.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.waitForSelector('.launcher')
  await page.evaluate(async()=>{const folder=await chrome.bookmarks.create({parentId:'1',title:'持续交互'});for(let i=0;i<96;i++)await chrome.bookmarks.create({parentId:folder.id,title:`站点 ${i}`,url:`https://soak.test/${i}`})})
- await page.waitForSelector('.heat-card')
- const second=await browser.newPage();second.on('pageerror',e=>errors.push(e.message));await second.goto(url);await second.waitForSelector('.heat-card')
+ await page.waitForSelector('.shortcut')
+ const second=await browser.newPage();second.on('pageerror',e=>errors.push(e.message));await second.goto(url);await second.waitForSelector('.shortcut')
  let rounds=0
  while(Date.now()-started<duration){
   rounds++
   await page.bringToFront()
   await page.evaluate((round)=>{
-   const selector=round%2?'[aria-label="文件夹视图"]':'[aria-label="书签拼图"]'
-   document.querySelector(selector).dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0}))
+   const selector=round%2?'[aria-label="书签库"]':'[aria-label="返回首页"]'
+   document.querySelector(selector).click()
   },rounds)
   await page.waitForFunction(()=>!document.querySelector('.view-panel')?.inert)
   await page.evaluate(async(round)=>{
@@ -26,8 +26,8 @@ try{
   },rounds)
   await second.bringToFront()
   await second.waitForFunction(async(round)=>(await chrome.storage.local.get('tabnest:clicks'))['tabnest:clicks']?.data['https://soak.test/0']===round,{},rounds)
-  if(rounds%5===0){await second.reload();await second.waitForSelector('.heat-card, .section-card')}
-  if(rounds%10===0){await page.reload();await page.waitForSelector('.brand')}
+  if(rounds%5===0){await second.reload();await second.waitForSelector('.shortcut, .section-card')}
+  if(rounds%10===0){await page.reload();await page.waitForSelector('.launcher')}
   checks.push({round:rounds,elapsedMs:Date.now()-started})
   if(rounds%10===0)console.log(JSON.stringify(checks.at(-1)))
   await new Promise(r=>setTimeout(r,Math.min(15000,Math.max(1,duration-(Date.now()-started)))))

@@ -1,5 +1,5 @@
 export type Theme = "dark" | "light" | "system"
-export function readTheme(key = "theme", fallback: Theme = "dark"): Theme {
+export function readTheme(key = "theme", fallback: Theme = "light"): Theme {
   try {
     const value = localStorage.getItem(key)
     return value === "dark" || value === "light" || value === "system" ? value : fallback

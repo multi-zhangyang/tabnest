@@ -169,7 +169,7 @@ export function ImportDialog({
         {(data?.preferences || (plan?.recoveryPreferences && Object.keys(plan.recoveryPreferences).length > 0)) && (
           <Field orientation="horizontal">
             <FieldLabel htmlFor="restore-preferences">
-              同时恢复热度与设置
+              同时恢复打开记录与设置
             </FieldLabel>
             <Switch
               id="restore-preferences"

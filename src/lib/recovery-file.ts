@@ -68,7 +68,7 @@ export function parseRecoveryFile(raw: unknown): { data: BookmarkData; preferenc
   const readPreference = (key: keyof typeof STORAGE_KEYS, apply: (value: unknown) => void) => {
     const stored = local?.[STORAGE_KEYS[key]] ?? legacy?.[STORAGE_KEYS[key]]
     if (stored === undefined) return
-    try { apply(unwrap(stored)) } catch { failures.push(key === "settings" ? "设置" : key === "clicks" ? "热度" : "最近打开") }
+    try { apply(unwrap(stored)) } catch { failures.push(key === "settings" ? "设置" : key === "clicks" ? "打开次数" : "最近打开") }
   }
   readPreference("settings", value => {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("设置无效")

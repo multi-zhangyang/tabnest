@@ -141,7 +141,8 @@ try {
     )
   }, data)
   await page.reload({ waitUntil: "networkidle0" })
-  await page.waitForSelector(".bookmark-card")
+  await page.locator('[aria-label="书签库"]').click()
+  await page.waitForSelector(".section-board .bookmark-card")
 
   for (const theme of ["浅色", "深色"]) {
     await page.locator('[aria-label="外观与偏好"]').click()

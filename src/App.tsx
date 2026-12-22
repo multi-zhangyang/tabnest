@@ -28,7 +28,7 @@ import {
 import { AppHeader } from "@/components/app-header"
 import { BookmarkGroups } from "@/components/bookmark-groups"
 import { BookmarkResults } from "@/components/bookmark-results"
-import { HeatMap } from "@/components/heat-map"
+import { Launcher } from "@/components/launcher"
 import { LibraryDialogs } from "@/components/library-dialogs"
 import { SortMenu } from "@/components/sort-menu"
 import { Badge } from "@/components/ui/badge"
@@ -41,16 +41,13 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useBookmarks } from "@/hooks/use-bookmarks"
 import { useBookmarkSearch } from "@/hooks/use-bookmark-search"
 import { useLibraryActions } from "@/hooks/use-library-actions"
 import { useStartupReveal } from "@/hooks/use-startup-reveal"
-import { useViewTransition } from "@/hooks/use-view-transition"
 import { defaultFolderId } from "@/lib/bookmarks"
 import { descendants, rootFolder } from "@/lib/folders"
-import type { LayoutMode } from "@/lib/types"
 import { loadPendingOperations } from "@/lib/operations"
 import { toast } from "sonner"
 
@@ -80,7 +77,7 @@ export default function App() {
     retry,
   } = useBookmarks()
   useStartupReveal(!loading && settingsReady)
-  const displayedLayout = useViewTransition(settings.layout, settingsReady)
+  const [libraryOpen, setLibraryOpen] = useState(false)
   const [utility, setUtility] = useState<
     "settings" | "stats" | "recovery" | "duplicates" | null
   >(null)
@@ -118,17 +115,18 @@ export default function App() {
     recent
   )
   const defaultRoot = rootFolder(folders, defaultFolderId(folders))
-  const activeRoot =
-    displayedLayout === "zones"
-      ? rootFolder(folders, settings.activeFolderId) || defaultRoot
-      : defaultRoot
-  const showGroups =
-    !search.active && displayedLayout === "zones" && !!folders.length
+  const home = !libraryOpen && !search.active
+  const activeRoot = libraryOpen
+    ? rootFolder(folders, settings.activeFolderId) || defaultRoot
+    : folders.find(
+        (folder) => folder.id === settings.homeFolderId && !folder.readOnly
+      ) || defaultRoot
+  const showGroups = !search.active && libraryOpen
   const [located, setLocated] = useState("")
   function locateFolder(id: string) {
     setUtility(null)
+    setLibraryOpen(true)
     patchSettings({
-      layout: "zones",
       activeFolderId: id,
       collapsedSections: settings.collapsedSections.filter(
         (value) => value !== id
@@ -161,7 +159,7 @@ export default function App() {
     folders,
     items,
   ])
-  const canvasStyle = { "--card-scale": settings.cardScale } as CSSProperties
+  const viewStyle = { "--card-scale": settings.cardScale } as CSSProperties
   const onMoved = useCallback(async () => {
     patchSettings({ sort: "default" })
     await reload()
@@ -170,25 +168,27 @@ export default function App() {
   return (
     <TooltipProvider delayDuration={350}>
       <BookmarkManagement
+        selectionEnabled={!home}
         items={manageableItems}
         folders={folders}
         onDelete={library.deleteMany}
         onMoved={onMoved}
       >
-        <Tabs
-          value={settingsReady ? settings.layout : ""}
-          onValueChange={(layout) => {
-            patchSettings({ layout: layout as LayoutMode })
-            search.clear()
-          }}
+        <div
+          data-home={home}
           className="app-shell"
           data-font-scale={settings.fontScale}
           data-density={settings.density}
-          style={canvasStyle}
+          style={viewStyle}
         >
           <AppHeader
-            ready={settingsReady}
-            layout={settings.layout}
+            home={home}
+            onNavigate={(toHome) => {
+              setLocated("")
+              setLibraryOpen(!toHome)
+              search.clear()
+              window.scrollTo({ top: 0, behavior: "instant" })
+            }}
             search={search}
             onAdd={() => library.add(activeRoot?.id)}
             onNewFolder={() => library.editFolder({ parentId: activeRoot?.id })}
@@ -199,54 +199,35 @@ export default function App() {
             }
           />
           <main className="view-panel">
-            <TabsContent
-              key={displayedLayout}
-              forceMount
-              value={settingsReady ? displayedLayout : ""}
-              className="main-content"
-            >
+            <div className="main-content">
               <h1 className="sr-only">
-                {search.active
-                  ? "搜索书签"
-                  : displayedLayout === "heat"
-                    ? "书签拼图"
-                    : "书签文件夹"}
+                {home ? "新标签页" : search.active ? "搜索书签" : "书签库"}
               </h1>
-              {!loading && !showGroups && (
+              {!loading && search.active && (
                 <div className="collection-toolbar">
                   <div className="collection-summary">
-                    {search.active ? (
-                      <>
-                        <span>
-                          {search.duplicatesOnly ? "重复书签" : "搜索结果"}
-                        </span>
-                        <Badge variant="secondary">
-                          {search.pageResults.length}
-                        </Badge>
-                      </>
-                    ) : (
-                      <span>{items.length} 个书签</span>
-                    )}
+                    <span>
+                      {search.duplicatesOnly ? "重复书签" : "搜索结果"}
+                    </span>
+                    <Badge variant="secondary">
+                      {search.pageResults.length}
+                    </Badge>
                   </div>
                   <div className="collection-actions">
                     <SelectionTrigger />
-                    {search.active ? (
-                      <>
-                        <SortMenu
-                          value={settings.sort}
-                          onChange={(sort) => patchSettings({ sort })}
-                        />
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={search.clear}
-                          aria-label="清空搜索"
-                        >
-                          <X data-icon="inline-start" />
-                          返回书签
-                        </Button>
-                      </>
-                    ) : null}
+                    <SortMenu
+                      value={settings.sort}
+                      onChange={(sort) => patchSettings({ sort })}
+                    />
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={search.clear}
+                      aria-label="清空搜索"
+                    >
+                      <X data-icon="inline-start" />
+                      返回书签
+                    </Button>
                   </div>
                 </div>
               )}
@@ -283,14 +264,12 @@ export default function App() {
                   <Empty className="empty-bookmarks">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
-                        {search.active ? <Search /> : <Bookmark />}
+                        <Search />
                       </EmptyMedia>
                       <EmptyTitle>
                         {search.duplicatesOnly
                           ? "没有重复书签"
-                          : search.active
-                            ? "没有匹配的书签"
-                            : "还没有书签"}
+                          : "没有匹配的书签"}
                       </EmptyTitle>
                     </EmptyHeader>
                   </Empty>
@@ -304,18 +283,7 @@ export default function App() {
                             variant="outline"
                             size="sm"
                             title={folder.path}
-                            onClick={() => {
-                              patchSettings({
-                                layout: "zones",
-                                activeFolderId: folder.id,
-                                collapsedSections:
-                                  settings.collapsedSections.filter(
-                                    (id) => id !== folder.id
-                                  ),
-                              })
-                              setLocated(folder.id)
-                              search.clear()
-                            }}
+                            onClick={() => locateFolder(folder.id)}
                           >
                             <Folder data-icon="inline-start" />
                             <span className="truncate">{folder.path}</span>
@@ -334,24 +302,24 @@ export default function App() {
                     />
                   </>
                 )
-              ) : !items.length ? (
-                <Empty className="empty-bookmarks">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <Bookmark />
-                    </EmptyMedia>
-                    <EmptyTitle>还没有书签</EmptyTitle>
-                  </EmptyHeader>
-                </Empty>
               ) : (
-                <HeatMap
+                <Launcher
+                  onLibrary={() => setLibraryOpen(true)}
                   items={items}
-                  clicks={clicks}
+                  groups={groups}
+                  folders={folders}
                   settings={settings}
+                  search={search}
+                  clicks={clicks}
                   actions={library.actions}
+                  onFolderChange={(homeFolderId) =>
+                    patchSettings({ homeFolderId })
+                  }
+                  onAdd={() => library.add(activeRoot?.id)}
+                  writable={!!activeRoot && !activeRoot.readOnly}
                 />
               )}
-            </TabsContent>
+            </div>
           </main>
           <Suspense fallback={null}>
             {search.paletteOpen && (
@@ -460,7 +428,7 @@ export default function App() {
             )}
           </Suspense>
           <LibraryDialogs library={library} folders={folders} reload={reload} />
-        </Tabs>
+        </div>
       </BookmarkManagement>
     </TooltipProvider>
   )

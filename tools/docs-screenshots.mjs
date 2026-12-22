@@ -139,7 +139,7 @@ try {
         )
       save("tabnest:demo-bookmarks:v2", { groups, folders })
       save("tabnest:clicks", clicks)
-      save("tabnest:settings", { layout: "heat", onlineIcons: false })
+      save("tabnest:settings", { onlineIcons: false })
       localStorage.setItem("theme", "light")
     },
     { groups, folders, clicks }
@@ -170,10 +170,9 @@ try {
     await page.evaluate((theme) => localStorage.setItem("theme", theme), theme)
     await page.reload()
     await page.waitForSelector(".bookmark-card")
-    await page.locator('[aria-label="书签拼图"]').click()
-    await page.waitForSelector(".heat-card")
-    await capture(`mosaic-${theme}`)
-    await page.locator('[aria-label="文件夹视图"]').click()
+    await page.waitForSelector(".shortcut")
+    await capture(`home-${theme}`)
+    await page.locator('[aria-label="书签库"]').click()
     await page.waitForSelector(".section-board")
     assert.equal(
       await page.$eval(

@@ -16,7 +16,6 @@ after(() => server.close())
 const backup = await server.ssrLoadModule("/src/lib/backup.ts")
 const html = await server.ssrLoadModule("/src/lib/html-bookmarks.ts")
 const recovery = await server.ssrLoadModule("/src/lib/recovery.ts")
-const heat = await server.ssrLoadModule("/src/lib/heat-layout.ts")
 const search = await server.ssrLoadModule("/src/lib/search.ts")
 const repository = await server.ssrLoadModule("/src/lib/bookmarks.ts")
 const operations = await server.ssrLoadModule("/src/lib/operations.ts")
@@ -133,65 +132,6 @@ test("recovery evicts oldest entries by bytes and refuses oversized individual d
     ).length,
     20
   )
-})
-test("constrained cloud redistributes fixed area, keeps minimum hit targets and stable partitions", () => {
-  for (const count of [1, 24, 180, 5000])
-    for (const width of [296, 1348]) {
-      const items = Array.from({ length: count }, (_, i) => ({
-        id: `new-${count}-${width}-${i}`,
-        title: String(i),
-        url: `https://t.test/${i}`,
-      }))
-      const before = heat.heatCanvas(items, {}, width, 650, 8, 1)
-      const after = heat.heatCanvas(
-        items,
-        { [items[0].url]: 1000000 },
-        width,
-        650,
-        8,
-        1
-      )
-      assert.equal(after.height, before.height)
-      assert.equal(after.boxes.length, count)
-      assert.ok(
-        after.boxes.every(
-          (b) =>
-            b.width >= 48 - 1e-6 &&
-            b.height >= 48 - 1e-6 &&
-            b.x >= 0 &&
-            b.y >= 0 &&
-            b.x + b.width <= width + 1e-5 &&
-            b.y + b.height <= after.height + 1e-5
-        )
-      )
-      if (count > 1) {
-        assert.ok(
-          after.boxes[0].width * after.boxes[0].height >
-            before.boxes[0].width * before.boxes[0].height
-        )
-        assert.ok(
-          after.boxes
-            .slice(1)
-            .some(
-              (b, i) =>
-                b.width * b.height <
-                before.boxes[i + 1].width * before.boxes[i + 1].height
-            )
-        )
-      }
-      if (count <= 180)
-        for (let i = 0; i < count; i++)
-          for (let j = i + 1; j < count; j++) {
-            const a = after.boxes[i],
-              b = after.boxes[j]
-            assert.ok(
-              Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) <
-                1e-5 ||
-                Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) <
-                  1e-5
-            )
-          }
-    }
 })
 test("Chinese search supports full pinyin, initials and exact title precedence", () => {
   const items = [
@@ -312,29 +252,4 @@ test("pending operation inspection reconciles existing roots without changing bo
   assert.equal(review.missing, 1)
   assert.equal(review.roots[0].locateId, "r")
   assert.equal(JSON.stringify(data), original)
-})
-test("cloud composition mixes square, portrait and landscape tiles without synthetic heat", () => {
-  const items = Array.from({ length: 24 }, (_, i) => ({
-    id: `square-${i}`,
-    title: String(i),
-    url: `https://shape.test/${i}`,
-  }))
-  const { boxes } = heat.heatCanvas(items, {}, 1356, 728)
-  const ratios = boxes.map((b) => b.width / b.height)
-  assert.ok(ratios.filter((r) => r >= 0.8 && r <= 1.25).length >= 4)
-  assert.ok(ratios.some((r) => r > 1.35) && ratios.some((r) => r < 0.75))
-  const areas = boxes.map((b) => b.width * b.height)
-  assert.ok(
-    Math.max(...areas) / Math.min(...areas) < 1.3,
-    "zero-click areas must remain balanced within hard shape constraints"
-  )
-})
-test("layout snapshots preserve all existing IDs across collection edits", () => {
-  const items=Array.from({length:24},(_,i)=>({id:`edit-${i}`,title:String(i),url:`https://edit.test/${i}`}));
-  const before=heat.heatCanvas(items,{},1320,720);
-  const added=[...items,{id:"new",title:"New",url:"https://new.test/"}];
-  const after=heat.heatCanvas(added,{},1320,720);
-  assert.deepEqual(after.boxes.map(b=>b.item.id),added.map(i=>i.id));
-  assert.equal(before.snapshot.version,8);
-  assert.equal(after.snapshot.version,8);
 })

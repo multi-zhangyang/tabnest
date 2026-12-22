@@ -34,7 +34,7 @@ try {
   const page = await browser.newPage()
   page.on("pageerror", (e) => errors.push(e.message))
   await page.goto(`chrome-extension://${id}/index.html`)
-  await page.waitForSelector(".brand")
+  await page.waitForSelector(".launcher")
   await page.evaluate(async () =>
     chrome.bookmarks.create({
       parentId: "1",
@@ -42,7 +42,7 @@ try {
       url: "https://example.com/",
     })
   )
-  await page.waitForSelector(".heat-card")
+  await page.waitForSelector(".shortcut")
   await page.waitForFunction(
     () =>
       document.documentElement.dataset.startup === "ready" &&
@@ -51,18 +51,34 @@ try {
   const opened = await browser.newPage()
   opened.on("pageerror", (e) => errors.push(e.message))
   await opened.goto("chrome://newtab")
-  await opened.waitForSelector(".heat-card")
+  await opened.waitForSelector(".shortcut")
   await opened.waitForFunction(
     () => document.documentElement.dataset.startup === "ready"
   )
-  for (const label of ["文件夹视图", "书签拼图"]) {
+  assert.equal(await opened.title(), "新标签页")
+  assert.equal(
+    await opened.evaluate(() => chrome.runtime.getManifest().name),
+    "新标签页"
+  )
+  assert.equal(
+    await opened.evaluate(async () => {
+      const favicon = new Image()
+      favicon.src = document.querySelector(
+        'link[rel="icon"][sizes="16x16"]'
+      ).href
+      await favicon.decode()
+      return favicon.naturalWidth
+    }),
+    16
+  )
+  for (const label of ["书签库", "返回首页"]) {
     await opened.locator(`[aria-label="${label}"]`).click()
     await opened.waitForFunction(
       () => !document.querySelector(".view-panel").inert
     )
     assert.equal(await opened.$$eval(".main-content", (els) => els.length), 1)
   }
-  assert.ok(await opened.$(".heat-card"))
+  assert.ok(await opened.$(".shortcut"))
   assert.deepEqual(errors, [])
   const result = {
     version: report.version,
@@ -74,6 +90,7 @@ try {
       "packaged-mv3-install",
       "real-bookmark-render",
       "newtab-single-reveal",
+      "newtab-title-and-icon",
       "packaged-mode-switch-single-tree",
     ],
     errors,

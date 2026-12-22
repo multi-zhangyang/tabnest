@@ -1,372 +1,129 @@
 import assert from "node:assert/strict"
 import { writeFile } from "node:fs/promises"
-import { launchBrowser, servePreview, openPreview } from "./runtime.mjs"
-
-const preview = await servePreview(),
-  browser = await launchBrowser(
-    process.env.VIEW_SWITCH_GPU === "1" ? { args: [] } : {}
-  ),
-  checks = [],
-  errors = []
+import { launchBrowser, openPreview, servePreview } from "./runtime.mjs"
+import { openSearch } from "./search-helpers.mjs"
+const server = await servePreview(),
+  browser = await launchBrowser()
+const errors = [],
+  checks = []
 try {
-  for (const apiAbsent of [false, true]) {
-    const page = await browser.newPage()
-    await page.evaluateOnNewDocument(
-      (theme) => localStorage.setItem("theme", theme),
-      apiAbsent ? "light" : "dark"
-    )
-    await page.evaluateOnNewDocument(() => {
-      window.__viewSnapshots = 0
-      window.__viewCancellations = []
-      const cancel = Animation.prototype.cancel
-      Animation.prototype.cancel = function () {
-        const panel = this.effect?.target
-        if (!panel?.matches?.(".view-panel")) return cancel.call(this)
-        const before = Number(getComputedStyle(panel).opacity)
-        cancel.call(this)
-        window.__viewCancellations.push({
-          before,
-          after: Number(getComputedStyle(panel).opacity),
-        })
-      }
-      const native = document.startViewTransition?.bind(document)
-      if (native)
-        document.startViewTransition = (...args) => {
-          window.__viewSnapshots++
-          return native(...args)
-        }
-    })
-    page.on("pageerror", (e) => errors.push(e.message))
-    page.on("console", (m) => {
-      if (m.type() === "error") errors.push(m.text())
-    })
-    if (apiAbsent)
-      await page.evaluateOnNewDocument(() => {
-        document.startViewTransition = undefined
-      })
-    await openPreview(page, preview.url)
-    await page.waitForSelector(".heat-card")
-    await page.waitForFunction(
-      () => document.documentElement.dataset.startup === "ready"
-    )
-    await new Promise((r) => setTimeout(r, 250))
-    assert.equal(
-      await page.evaluate(
-        () =>
-          document
-            .getAnimations()
-            .filter((a) => a.effect?.pseudoElement?.includes("view-transition"))
-            .length
-      ),
-      0,
-      "startup replayed a view transition"
-    )
-    const sample = await page.evaluate(async () => {
-      const frames = [],
-        start = performance.now(),
-        panel = document.querySelector(".view-panel"),
-        header = document.querySelector(".app-header")
-      const measure = () => {
-        frames.push({
-          t: performance.now() - start,
-          header: header.getBoundingClientRect().toJSON(),
-          panel: panel.getBoundingClientRect().toJSON(),
-          switching: panel.dataset.switching,
-          opacity: Number(getComputedStyle(panel).opacity),
-          content: panel.querySelector(".heat-card") ? "heat" : "zones",
-          trees: panel.querySelectorAll(".main-content").length,
-          animations: document.getAnimations().map((a) => ({
-            pseudo: a.effect?.pseudoElement,
-            name: a.animationName,
-            progress: a.effect?.getComputedTiming().progress,
-            playState: a.playState,
-          })),
-        })
-        if (performance.now() - start < 550) requestAnimationFrame(measure)
-      }
-      measure()
-      document
-        .querySelector('[aria-label="文件夹视图"]')
-        .dispatchEvent(
-          new MouseEvent("mousedown", { bubbles: true, button: 0 })
-        )
-      await new Promise((r) => setTimeout(r, 600))
-      return frames
-    })
-    assert.ok(sample.some((f) => f.switching === "true"))
-    assert.ok(
-      sample
-        .filter((f) => f.switching)
-        .every(
-          (f) =>
-            Math.abs(f.panel.top - sample[0].panel.top) < 0.1 &&
-            Math.abs(f.panel.height - sample[0].panel.height) < 0.1 &&
-            Math.abs(f.header.height - sample[0].header.height) < 0.1
-        )
-    )
-    assert.ok(
-      sample.some((f) => f.opacity > 0 && f.opacity < 1),
-      "content switched abruptly"
-    )
-    assert.ok(
-      sample.every((f) => f.trees === 1),
-      "overlaid content trees"
-    )
-    for (let i = 1; i < sample.length; i++)
-      if (sample[i].content !== sample[i - 1].content)
-        assert.ok(
-          sample[i - 1].opacity < 0.08 || sample[i].opacity < 0.08,
-          "content changed while visible"
-        )
-    assert.equal(
-      await page.evaluate(() => window.__viewSnapshots),
-      0,
-      "GPU snapshot transition remains"
-    )
-    await page.waitForSelector(".section-board")
-    await page.locator('[aria-label="选择书签"]').click()
-    await page.locator('[aria-label="书签拼图"]').click()
-    await page.waitForFunction(
-      () =>
-        !document.querySelector(".view-panel").inert &&
-        !!document.querySelector(".heat-card")
-    )
-    await page.keyboard.press("Escape")
-    await page.locator('[aria-label="文件夹视图"]').click()
-    await page.waitForFunction(
-      () => !document.querySelector(".view-panel").inert
-    )
-    const retarget = await page.evaluate(async () => {
-      const panel = document.querySelector(".view-panel"),
-        frames = [],
-        initial = panel.getBoundingClientRect(),
-        start = performance.now()
-      let running = true
-      const measure = () => {
-        const rect = panel.getBoundingClientRect()
-        frames.push({
-          t: performance.now() - start,
-          opacity: Number(getComputedStyle(panel).opacity),
-          content: panel.querySelector(".heat-card") ? "heat" : "zones",
-          trees: panel.querySelectorAll(".main-content").length,
-          shift: Math.max(
-            Math.abs(rect.top - initial.top),
-            Math.abs(rect.height - initial.height)
-          ),
-        })
-        if (running) requestAnimationFrame(measure)
-      }
-      measure()
-      for (const [target, pause] of [
-        ["书签拼图", 35],
-        ["文件夹视图", 130],
-        ["书签拼图", 195],
-        ["文件夹视图", 135],
-        ["书签拼图", 350],
-      ]) {
-        document
-          .querySelector(`[aria-label="${target}"]`)
-          .dispatchEvent(
-            new MouseEvent("mousedown", { bubbles: true, button: 0 })
-          )
-        await new Promise((r) => setTimeout(r, pause))
-      }
-      running = false
-      return frames
-    })
-    await writeFile(
-      "artifacts/view-switch-retarget.json",
-      JSON.stringify(retarget, null, 2)
-    )
-    assert.ok(retarget.every((f) => f.trees === 1 && f.shift < 0.1))
-    for (let i = 1; i < retarget.length; i++) {
-      if (retarget[i].content !== retarget[i - 1].content)
-        assert.ok(
-          retarget[i - 1].opacity < 0.08 || retarget[i].opacity < 0.08,
-          "rapid switch replaced visible content"
-        )
-    }
-    const cancellations = await page.evaluate(() => window.__viewCancellations)
-    assert.ok(cancellations.length > 4)
-    assert.ok(
-      cancellations.every((f) => Math.abs(f.before - f.after) < 0.001),
-      "interrupted transition reset its displayed opacity"
-    )
-    await page.waitForSelector(".heat-card")
-    await page.waitForFunction(
-      () => !document.querySelector(".view-panel").dataset.switching
-    )
-    assert.equal(
-      await page.evaluate(
-        () => document.querySelector(".view-panel").style.opacity
-      ),
-      ""
-    )
-    assert.ok(
-      await page.$eval(".view-panel", (e) => !e.inert && !e.style.height),
-      "transition left content locked"
-    )
-    assert.equal(
-      await page.$$eval(".main-content", (nodes) => nodes.length),
-      1,
-      "retained inactive trees"
-    )
-    assert.equal(
-      await page.$eval('[aria-label="书签拼图"]', (e) =>
-        e.getAttribute("aria-selected")
-      ),
-      "true"
-    )
-    await page.emulateMediaFeatures([
-      { name: "prefers-reduced-motion", value: "reduce" },
-    ])
-    await page.locator('[aria-label="文件夹视图"]').click()
-    await page.waitForSelector(".section-board")
-    assert.ok(
-      await page.evaluate(
-        () => !document.querySelector(".view-panel").dataset.switching
-      )
-    )
-    await page.emulateMediaFeatures([])
-    await page.focus('[aria-label="文件夹视图"]')
-    await page.keyboard.press("ArrowLeft")
-    await page.waitForFunction(
-      () =>
-        document
-          .querySelector('[aria-label="书签拼图"]')
-          .getAttribute("aria-selected") === "true"
-    )
-    checks.push({
-      environment: apiAbsent ? "api-absent" : "api-present",
-      theme: apiAbsent ? "light" : "dark",
-      frames: sample.length,
-      retargetFrames: retarget.length,
-      rapidRetarget: true,
-      reducedMotion: true,
-      keyboard: true,
-    })
-    if (!apiAbsent)
-      await writeFile(
-        "artifacts/view-switch-frames.json",
-        JSON.stringify(sample, null, 2)
-      )
-    await page.close()
-  }
   const page = await browser.newPage()
+  page.setDefaultTimeout(7000)
   page.on("pageerror", (e) => errors.push(e.message))
-  await page.evaluateOnNewDocument(() => {
-    const NativeWorker = window.Worker
-    window.Worker = class extends NativeWorker {
-      addEventListener(type, listener, options) {
-        return super.addEventListener(
-          type,
-          type === "message"
-            ? (event) => setTimeout(() => listener.call(this, event), 400)
-            : listener,
-          options
-        )
-      }
-      set onmessage(listener) {
-        super.onmessage = (event) =>
-          setTimeout(() => listener.call(this, event), 400)
-      }
-    }
-  })
-  await openPreview(page, preview.url)
-  await page.evaluate(() => {
-    const items = Array.from({ length: 1000 }, (_, i) => ({
-      id: `slow-${i}`,
-      parentId: "root",
-      index: i,
-      title: `书签 ${i}`,
-      url: `https://site${i}.test/`,
-    }))
-    localStorage.clear()
-    localStorage.setItem(
-      "tabnest:demo-bookmarks:v2",
-      JSON.stringify({
-        groups: [{ id: "root", name: "书签栏", items }],
-        folders: [{ id: "root", title: "书签栏", path: "书签栏", root: true }],
-      })
+  const active = () =>
+    page.$eval('.launcher-tabs [aria-selected="true"]', (t) => t.textContent)
+  const click = (label) => page.locator('[aria-label="' + label + '"]').click()
+  const ids = () =>
+    page.$$eval(".shortcut", (links) =>
+      links.map((link) => link.dataset.bookmarkId)
     )
-    localStorage.setItem(
-      "tabnest:settings",
-      JSON.stringify({ layout: "zones", iconMode: "favicon" })
+  await openPreview(page, server.url, { waitUntil: "networkidle0" })
+  await page.setViewport({ width: 1024, height: 680 })
+  await page.waitForSelector('[aria-label="下一页书签"]')
+  const initial = await ids()
+  assert.equal(await active(), "全部")
+  const folder = ".launcher-tabs [role=tab]:nth-child(3)"
+  const dockSample = () =>
+    page.$$eval(".launcher-tabs [role=tab]", (nodes) =>
+      nodes.map((button) => ({
+        x: button.getBoundingClientRect().x,
+        y: button.lastElementChild
+          .querySelector(".truncate")
+          ?.getBoundingClientRect().y,
+        size: button.querySelector(".dock-art").getBoundingClientRect().height,
+      }))
     )
-  })
-  await page.reload({ waitUntil: "domcontentloaded" })
-  await page.waitForSelector(".section-board")
-  await page.waitForFunction(
-    () => document.documentElement.dataset.startup === "ready"
+  const still = await dockSample()
+  await page.hover(folder)
+  await page.waitForSelector(".dock-tooltip")
+  const raised = await dockSample()
+  assert.ok(raised[2].size > raised[1].size && raised[1].size > still[1].size)
+  assert.deepEqual(
+    raised.map(({ x, y }) => [x, y]),
+    still.map(({ x, y }) => [x, y])
   )
-  const preparation = await page.evaluate(async () => {
-    const frames = [],
-      panel = document.querySelector(".view-panel")
-    let running = true
-    const measure = () => {
-      const canvas = panel.querySelector(".heat-canvas")
-      frames.push({
-        opacity: Number(getComputedStyle(panel).opacity),
-        preparing: canvas?.dataset.layoutReady === "false",
-        cards: canvas?.querySelectorAll(".heat-card").length || 0,
-        trees: panel.querySelectorAll(".main-content").length,
-      })
-      if (running) requestAnimationFrame(measure)
-    }
-    measure()
-    document
-      .querySelector('[aria-label="书签拼图"]')
-      .dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
-    await new Promise((r) => setTimeout(r, 140))
-    document
-      .querySelector('[aria-label="文件夹视图"]')
-      .dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
-    await new Promise((r) => setTimeout(r, 5))
-    document
-      .querySelector('[aria-label="书签拼图"]')
-      .dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
-    const deadline = performance.now() + 8000
-    while (
-      panel.querySelector('.heat-canvas[data-layout-ready="false"]') ||
-      !panel.querySelector(".heat-card") ||
-      panel.inert ||
-      Number(getComputedStyle(panel).opacity) < 1
-    ) {
-      if (performance.now() > deadline)
-        throw Error("slow Worker did not reveal")
-      await new Promise((r) => requestAnimationFrame(r))
-    }
-    measure()
-    running = false
-    return frames
-  })
-  // Visible regions now use the common local solver, so a delayed worker must
-  // never block the reveal. The injected worker still exercises background work.
-  assert.ok(preparation.some((f) => f.cards > 0), "mosaic was not revealed")
-  assert.ok(
-    preparation.every((f) => !f.preparing || f.opacity === 0),
-    "unfinished mosaic appeared during mode reveal"
+  await page.mouse.move(0, 0)
+  await page.waitForSelector(".dock-tooltip", { hidden: true })
+  checks.push("continuous-dock-magnification-with-fixed-labels")
+  await click("下一页书签")
+  assert.ok((await ids()).every((id) => !initial.includes(id)))
+  await page.focus(".shortcut")
+  await page.keyboard.press("PageUp")
+  assert.deepEqual(await ids(), initial)
+  checks.push("paging-and-keyboard")
+
+  await page.keyboard.press("ArrowRight")
+  await page.focus(".shortcut")
+  await page.keyboard.press("ArrowRight")
+  assert.equal(
+    await page.evaluate(() => document.activeElement.dataset.bookmarkId),
+    initial[1]
   )
-  assert.ok(preparation.every((f) => f.trees === 1))
-  assert.ok(preparation.some((f) => f.cards > 0 && f.opacity === 1))
-  checks.push({ name: "slow-worker-reveal", frames: preparation.length })
-  await page.close()
+  await page.click(".launcher-tabs [role=tab]:nth-child(2)")
+  await page.waitForSelector('[data-bookmark-id="b1"]')
+  assert.equal((await ids()).length, 5)
+  await page.focus('.launcher-tabs [aria-selected="true"]')
+  await page.keyboard.press("ArrowRight")
+  await page.waitForSelector('[data-bookmark-id="a1"]')
+  assert.equal(await active(), "AI-Space")
+  assert.equal(
+    await page.evaluate(() => document.activeElement.textContent),
+    "AI-Space"
+  )
+  await page.reload({ waitUntil: "networkidle0" })
+  assert.equal(await active(), "AI-Space")
+  checks.push("icon-and-folder-keyboard-navigation")
+
+  const menu = async (id, title) => {
+    await page.click('[data-bookmark-id="' + id + '"]', { button: "right" })
+    const item = await page.waitForFunction(
+      (title) =>
+        [...document.querySelectorAll('[role="menuitem"]')].find(
+          (el) => el.textContent === title
+        ),
+      {},
+      title
+    )
+    await item.asElement().click()
+    await page.waitForSelector('[role="menu"]', { hidden: true })
+  }
+  await menu("a3", "固定到首页")
+  await page.waitForSelector(".shortcut[data-pinned]")
+  assert.equal(await active(), "全部")
+  assert.equal((await ids())[0], "a3")
+  await page.reload({ waitUntil: "networkidle0" })
+  assert.equal((await ids())[0], "a3")
+  await menu("a3", "取消首页固定")
+  assert.deepEqual(await ids(), initial)
+  checks.push("pin-and-unpin-without-reordering-source")
+
+  await page.setViewport({ width: 390, height: 844 })
+  await click("更多文件夹")
+  await page.locator('[aria-label="查找文件夹"]').fill("开发")
+  await page.locator('[cmdk-item][data-value="demo-开发工具"]').click()
+  await page.waitForSelector('[data-bookmark-id="d1"]')
+  assert.equal(await active(), "开发工具")
+  checks.push("narrow-folder-picker")
+  for (let i = 0; i < 4; i++) {
+    await click("书签库")
+    await page.waitForSelector(".section-board")
+    assert.equal(await page.$(".launcher"), null)
+    await click("返回首页")
+    await page.waitForSelector(".launcher")
+    assert.equal(await page.$(".section-board"), null)
+    assert.equal(await active(), "开发工具")
+  }
+  await openSearch(page, "blbl")
+  await page.waitForSelector('[data-value="bookmark:b3"]')
+  await page.keyboard.press("Escape")
+  checks.push("single-view-and-global-pinyin-search")
   assert.deepEqual(errors, [])
   await writeFile(
     "artifacts/view-switch-check.json",
-    JSON.stringify(
-      {
-        recordedAt: new Date().toISOString(),
-        gpu: process.env.VIEW_SWITCH_GPU === "1" ? "enabled" : "disabled",
-        checks,
-        errors,
-      },
-      null,
-      2
-    )
+    JSON.stringify({ checks, errors }, null, 2)
   )
   console.log(JSON.stringify({ checks, errors }))
 } finally {
   await browser.close()
-  await preview.close()
+  await server.close()
 }

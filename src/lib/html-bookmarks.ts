@@ -139,5 +139,5 @@ export function exportHtmlBookmarks(data: BookmarkData): string {
       .map((node) => node.render())
       .join("")
   }
-  return `<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n<TITLE>TabNest</TITLE>\n<H1>TabNest</H1>\n<DL><p>\n${render("")}</DL><p>\n`
+  return `<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n<TITLE>书签</TITLE>\n<H1>书签</H1>\n<DL><p>\n${render("")}</DL><p>\n`
 }

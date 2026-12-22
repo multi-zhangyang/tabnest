@@ -1,18 +1,15 @@
-import { useState } from "react"
 import {
+  ArrowLeft,
   BarChart3,
   FolderPlus,
-  Folders,
-  PanelsTopLeft,
+  Moon,
   Plus,
   Search,
-  Settings2,
+  SlidersHorizontal,
+  Sun,
 } from "lucide-react"
-import type { CSSProperties } from "react"
-import type { LayoutMode } from "@/lib/types"
 import type { BookmarkSearch } from "@/hooks/use-bookmark-search"
 import { Button } from "@/components/ui/button"
-import { TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Kbd } from "@/components/ui/kbd"
 import {
   DropdownMenu,
@@ -21,15 +18,29 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
+import { useTheme } from "./theme-provider"
+import { useBookmarkManagement } from "./bookmark-management"
+
+export function SearchTrigger({ search }: { search: BookmarkSearch }) {
+  return (
+    <Button
+      variant="ghost"
+      className="search-field search-trigger"
+      aria-label="打开搜索"
+      onClick={search.openPalette}
+    >
+      <Search data-icon="inline-start" />
+      <span className="flex-1 truncate text-left">
+        {search.pageQuery || "搜索书签、文件夹或操作"}
+      </span>
+      <Kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}</Kbd>
+    </Button>
+  )
+}
 
 export function AppHeader({
-  ready,
-  layout,
+  home,
+  onNavigate,
   search,
   onAdd,
   onNewFolder,
@@ -37,8 +48,8 @@ export function AppHeader({
   onSettings,
   writable,
 }: {
-  ready: boolean
-  layout: LayoutMode
+  home: boolean
+  onNavigate: (home: boolean) => void
   search: BookmarkSearch
   onAdd: () => void
   onNewFolder: () => void
@@ -46,73 +57,26 @@ export function AppHeader({
   onSettings: () => void
   writable: boolean
 }) {
-  const { clear } = search
-  const [interacted, setInteracted] = useState(false)
+  const { setTheme } = useTheme()
+  const management = useBookmarkManagement()
+  function navigate() {
+    management?.clear()
+    onNavigate(!home)
+  }
   return (
     <header className="app-header">
-      <a
-        className="brand"
-        href="#"
-        onClick={(event) => {
-          event.preventDefault()
-          clear()
-        }}
-        aria-label="TabNest 首页"
-      >
-        <img
-          className="brand-icon"
-          src="./icons/icon.svg"
-          alt=""
-          width="36"
-          height="36"
-        />
-        <span>TabNest</span>
-      </a>
-      <nav
-        className="main-tabs"
-        aria-label="书签视图"
-        aria-busy={!ready}
-        data-ready={ready}
-        data-interacted={interacted || undefined}
-        onPointerDownCapture={() => ready && setInteracted(true)}
-        onKeyDownCapture={() => ready && setInteracted(true)}
-      >
-        <TabsList
-          className="navigation-segment"
-          style={
-            {
-              "--active": layout === "zones" ? 1 : 0,
-              "--segments": 2,
-            } as CSSProperties
-          }
-          key={ready ? "ready" : "pending"}
-          aria-label="主导航"
+      {!home && (
+        <Button
+          variant="ghost"
+          className="back-home"
+          onClick={navigate}
+          aria-label="返回首页"
         >
-          <span className="segment-indicator" aria-hidden="true" />
-          <TabsTrigger value="heat" aria-label="书签拼图">
-            <PanelsTopLeft data-icon="inline-start" />
-            书签拼图
-          </TabsTrigger>
-          <TabsTrigger value="zones" aria-label="文件夹视图">
-            <Folders data-icon="inline-start" />
-            文件夹
-          </TabsTrigger>
-        </TabsList>
-      </nav>
-      <Button
-        variant="outline"
-        className="search-field search-trigger"
-        aria-label="打开搜索"
-        onClick={search.openPalette}
-      >
-        <Search data-icon="inline-start" />
-        <span className="flex-1 truncate text-left">
-          {search.pageQuery || "搜索书签…"}
-        </span>
-        <Kbd>
-          {/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}
-        </Kbd>
-      </Button>
+          <ArrowLeft data-icon="inline-start" />
+          <span>首页</span>
+        </Button>
+      )}
+      {!home && <SearchTrigger search={search} />}
       <div className="header-tools">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -120,6 +84,7 @@ export function AppHeader({
               size="icon"
               variant="ghost"
               aria-label="新建"
+              title="新建"
               disabled={!writable}
             >
               <Plus />
@@ -138,32 +103,42 @@ export function AppHeader({
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label="统计"
-              onClick={onStats}
-            >
-              <BarChart3 />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>统计</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label="外观与偏好"
-              onClick={onSettings}
-            >
-              <Settings2 />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>设置</TooltipContent>
-        </Tooltip>
+        {!home && (
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={onStats}
+            aria-label="统计"
+            title="统计"
+          >
+            <BarChart3 />
+          </Button>
+        )}
+        <Button
+          size="icon"
+          variant="ghost"
+          title="切换主题 (D)"
+          aria-label="切换主题"
+          onClick={() =>
+            setTheme(
+              document.documentElement.classList.contains("dark")
+                ? "light"
+                : "dark"
+            )
+          }
+        >
+          <Moon className="day-switch" />
+          <Sun className="night-switch" />
+        </Button>
+        <Button
+          size="icon"
+          variant="ghost"
+          onClick={onSettings}
+          aria-label="外观与偏好"
+          title="外观与偏好"
+        >
+          <SlidersHorizontal />
+        </Button>
       </div>
     </header>
   )

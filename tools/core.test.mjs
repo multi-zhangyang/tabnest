@@ -15,9 +15,8 @@ const server = await createServer({
 })
 after(() => server.close())
 const repository = await server.ssrLoadModule("/src/lib/bookmarks.ts")
-const { heatCanvas } = await server.ssrLoadModule("/src/lib/heat-layout.ts")
-const { demoGroups, DEMO_CLICKS } =
-  await server.ssrLoadModule("/src/lib/demo.ts")
+const { homeBookmarks } = await server.ssrLoadModule("/src/lib/shortcuts.ts")
+const { inspectIcon } = await server.ssrLoadModule("/src/lib/icon-quality.ts")
 
 const folderRepository = await server.ssrLoadModule("/src/lib/folders.ts")
 const backupRepository = await server.ssrLoadModule("/src/lib/backup.ts")
@@ -30,6 +29,23 @@ const recovery = await server.ssrLoadModule("/src/lib/recovery.ts")
 const batch = await server.ssrLoadModule("/src/lib/batch-bookmarks.ts")
 const search = await server.ssrLoadModule("/src/lib/search.ts")
 const navigation = await server.ssrLoadModule("/src/lib/navigation.ts")
+
+test("favicon quality distinguishes native detail, repeated pixels and empty icons",()=>{
+  const side=128
+  const image = new Uint8ClampedArray(side*side*4)
+  assert.equal(inspectIcon(image,side).empty,true)
+  for(const source of [16,32,64,128]) {
+    for(let i=0;i<side*side;i++) {
+      image[i*4]=Math.floor((i%side)*source/side)
+      image[i*4+1]=Math.floor(Math.floor(i/side)*source/side)
+      image[i*4+3]=255
+    }
+    const result=inspectIcon(image,side)
+    assert.equal(result.pixels,source)
+    assert.ok(result.color)
+    assert.equal(result.empty,false)
+  }
+})
 
 test("duplicate review recognizes equivalent URLs without merging different pages or fragments", () => {
   const urls = [
@@ -166,7 +182,7 @@ test("unsafe URLs and corrupt preferences cannot become executable bookmarks", (
     collapsed: ["id", 3],
     tilt: true,
   })
-  assert.equal(settings.layout, "heat")
+  assert.equal("layout" in settings, false)
   assert.equal(settings.cardScale, 1)
   assert.equal("collapsed" in settings, false)
   assert.equal("tilt" in settings, false)
@@ -182,75 +198,25 @@ test("rapid heat updates do not lose clicks", async () => {
   assert.equal((await repository.loadClicks())["https://counter.test"], 25)
 })
 
-test("responsive heat layouts are deterministic, in bounds and non-overlapping", () => {
-  const all = demoGroups().flatMap((g) => g.items)
-  for (const [width, height, count] of [
-    [340, 580, 6],
-    [720, 550, 18],
-    [1100, 520, 20],
-    [1348, 684, 24],
-    [1580, 620, 24],
-    [1000, 400, 1],
-  ]) {
-    for (const gap of [5, 8, 12]) {
-      const items = all.slice(0, count)
-      const { boxes, height: canvasHeight } = heatCanvas(
-        items,
-        DEMO_CLICKS,
-        width,
-        height,
-        gap
-      )
-      assert.equal(boxes.length, items.length)
-      assert.deepEqual(
-        boxes,
-        heatCanvas(items, DEMO_CLICKS, width, height, gap).boxes
-      )
-      for (const box of boxes) {
-        assert.ok(
-          box.width > 55 && box.height > 45,
-          `unusable tile ${box.width} × ${box.height}`
-        )
-        assert.ok(
-          box.x >= 0 &&
-            box.y >= 0 &&
-            box.x + box.width <= width + 1 &&
-            box.y + box.height <= canvasHeight + 1
-        )
-      }
-      for (let i = 0; i < boxes.length; i++)
-        for (let j = i + 1; j < boxes.length; j++) {
-          const a = boxes[i],
-            b = boxes[j]
-          const x = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)
-          const y =
-            Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)
-          assert.ok(
-            x <= 0 || y <= 0,
-            `${a.item.title} overlaps ${b.item.title}`
-          )
-        }
-    }
-  }
-  assert.deepEqual(
-    heatCanvas(all, DEMO_CLICKS, 1300, 600, 12).boxes,
-    heatCanvas(all, DEMO_CLICKS, 1300, 600, 12).boxes
-  )
+test("homepage pins URLs in explicit order, skips removed items and keeps the library intact", () => {
+  const items = ["a","b","a","c","d"].map((name,index)=>({url:"https://"+name+".test", id:String(index)}))
+  const before = structuredClone(items)
+  assert.deepEqual(homeBookmarks(items,[]).map(item=>item.id), ["0","1","3","4"])
+  const pinned = [items[4].url,"https://missing.test",items[1].url,items[4].url]
+  assert.deepEqual(homeBookmarks(items,pinned).map(item=>item.id), ["4","1","0","3"])
+  assert.deepEqual(items,before)
+  assert.deepEqual(homeBookmarks([],pinned),[])
 })
 
-test("increased heat allocates more area to the selected bookmark", () => {
-  const items = demoGroups().flatMap((g) => g.items)
-  const target = items.find((i) => i.title === "Figma")
-  const before = heatCanvas(items, DEMO_CLICKS, 1348, 684).boxes.find(
-    (b) => b.item.id === target.id
-  )
-  const after = heatCanvas(
-    items,
-    { ...DEMO_CLICKS, [target.url]: 80 },
-    1348,
-    684
-  ).boxes.find((b) => b.item.id === target.id)
-  assert.ok(after.width * after.height > before.width * before.height)
+test("old layout preferences migrate to the new homepage and only valid pins survive", () => {
+  for (const layout of ["heat","zones"]) {
+    const settings=repository.clampSettings({layout,activeFolderId:"foo",pinnedUrls:["https://ok.test/","javascript:alert(1)",null,"https://ok.test/"], newTab:true})
+    assert.deepEqual(settings.pinnedUrls,["https://ok.test/"])
+    assert.equal(settings.activeFolderId,"foo")
+    assert.equal(settings.homeFolderId,"")
+    assert.equal("layout" in settings,false)
+    assert.equal(settings.newTab,true)
+  }
 })
 
 test("legacy preferences migrate with the original retained and atomic patch merges", async () => {
@@ -265,7 +231,7 @@ test("legacy preferences migrate with the original retained and atomic patch mer
   })
   values.set(storage.STORAGE_KEYS.settings, raw)
   const preferences = await repository.loadSettings()
-  assert.equal(preferences.layout, "zones")
+  assert.equal("layout" in preferences, false)
   assert.equal(preferences.folderLayout, "grid")
   assert.equal(preferences.sort, "default")
   assert.equal(preferences.activeFolderId, "nested")
@@ -542,27 +508,7 @@ test("IME and native modifier targets distinguish foreground, background and win
   assert.equal(navigation.openTarget({ button: 1 }), "background")
 })
 
-test("heat changes remain non-overlapping and legacy shuffle is ignored", () => {
-  const items = demoGroups().flatMap((g) => g.items)
-  const before = heatCanvas(items, DEMO_CLICKS, 1333, 900).boxes
-  const after = heatCanvas(
-    items,
-    { ...DEMO_CLICKS, [items[0].url]: 999 },
-    1333,
-    900
-  ).boxes
-  for (let i = 0; i < before.length; i++)
-    for (let j = i + 1; j < before.length; j++) {
-      const c = after[i],
-        d = after[j]
-      const relations = [
-        c.x + c.width <= d.x + 0.01,
-        d.x + d.width <= c.x + 0.01,
-        c.y + c.height <= d.y + 0.01,
-        d.y + d.height <= c.y + 0.01,
-      ]
-      assert.ok(relations.some(Boolean), "bookmarks crossed partitions")
-    }
+test("legacy shuffle is ignored", () => {
   assert.equal(
     "shuffleSeed" in repository.clampSettings({ shuffleSeed: 999 }),
     false
@@ -669,8 +615,9 @@ test("complete backup restores remapped folder preferences, normalized heat and 
   const folder = await repository.createFolder("Backup target")
   await repository.saveSettings({
     activeFolderId: folder,
+    homeFolderId: folder,
+    pinnedUrls: ["https://backup.test/"],
     collapsedSections: [folder],
-    layout: "zones",
     density: "compact",
   })
   await repository.bumpClick("https://backup.test")
@@ -686,6 +633,8 @@ test("complete backup restores remapped folder preferences, normalized heat and 
   const settings = await repository.loadSettings()
   assert.equal(settings.density, "compact")
   assert.notEqual(settings.activeFolderId, folder)
+  assert.equal(settings.homeFolderId,settings.activeFolderId)
+  assert.deepEqual(settings.pinnedUrls,["https://backup.test/"])
   assert.equal(settings.collapsedSections[0], settings.activeFolderId)
   assert.equal((await repository.loadClicks())["https://backup.test/"], 2)
   await backupRepository.importBackup(parsed, undefined, true)

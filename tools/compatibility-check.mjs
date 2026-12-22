@@ -133,7 +133,7 @@ try {
       `(async()=>{const tree=await chrome.bookmarks.getTree();const root=tree[0].children.find(n=>!n.unmodifiable);const folder=await chrome.bookmarks.create({parentId:root.id,title:'兼容验收'});const item=await chrome.bookmarks.create({parentId:folder.id,title:'哔哩哔哩',url:'https://www.bilibili.com/'});await chrome.bookmarks.create({parentId:folder.id,title:'文件',url:'file:///C:/guide.pdf'});return item.id})()`
     )
     await wait(`!!document.querySelector('[data-bookmark-id="${bookmarkId}"]')`)
-  } else await wait('document.querySelectorAll(".heat-card").length === 24')
+  } else await wait('document.querySelectorAll(".shortcut").length > 0')
   await evaluate("document.querySelector('[aria-label=\"打开搜索\"]').click()")
   await wait("!!document.querySelector('[aria-label=\"搜索书签\"]')")
   await evaluate(
@@ -169,36 +169,22 @@ try {
     let running=true;
     const sample=()=>{
       const rect=panel.getBoundingClientRect();
-      frames.push({top:rect.top,height:rect.height,opacity:Number(getComputedStyle(panel).opacity),trees:panel.querySelectorAll('.main-content').length,content:panel.querySelector('.heat-card')?'heat':'zones',switching:!!panel.dataset.switching});
+      frames.push({top:rect.top,height:rect.height,opacity:Number(getComputedStyle(panel).opacity),trees:panel.querySelectorAll('.main-content').length,content:panel.querySelector('.shortcut')?'home':'zones',switching:!!panel.dataset.switching});
       if(running)requestAnimationFrame(sample);
     };
     sample();
-    document.querySelector('[aria-label="文件夹视图"]').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0}));
+    document.querySelector('[aria-label="书签库"]').click();
     await new Promise(r=>setTimeout(r,650));
     running=false;
     return frames;
   })()`)
-  assert.ok(modeFrames.some((f) => f.switching && f.opacity < 1))
-  assert.ok(modeFrames.every((f) => f.trees === 1))
-  assert.ok(
-    modeFrames
-      .filter((f) => f.switching)
-      .every(
-        (f) =>
-          Math.abs(f.height - modeFrames[0].height) < 0.1 &&
-          Math.abs(f.top - modeFrames[0].top) < 0.1
-      )
-  )
-  for (let i = 1; i < modeFrames.length; i++)
-    if (modeFrames[i].content !== modeFrames[i - 1].content)
-      assert.ok(
-        modeFrames[i].opacity < 0.08 || modeFrames[i - 1].opacity < 0.08
-      )
-  await wait('!document.querySelector(".view-panel").inert')
+  assert.equal(modeFrames[0].content, "home")
+  assert.equal(modeFrames.at(-1).content, "zones")
+  assert.ok(modeFrames.every(f=>f.trees===1))
   const nativeChecks=[]
   if(native){
-    await evaluate(`document.querySelector('[aria-label="书签拼图"]').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0}))`)
-    await wait('!document.querySelector(".view-panel").inert && !!document.querySelector(".heat-card")')
+    await evaluate(`document.querySelector('[aria-label="返回首页"]').click()`)
+    await wait('!document.querySelector(".view-panel").inert && !!document.querySelector(".shortcut")')
     const applicationUrl=await evaluate('location.href')
     const setMode=async(newTab)=>{
       await evaluate(`(async()=>{const key='tabnest:settings',old=(await chrome.storage.local.get(key))[key];await chrome.storage.local.set({[key]:{schemaVersion:1,revision:(old?.revision||0)+1,updatedAt:new Date().toISOString(),data:{...old?.data,newTab:${newTab}}}})})()`)
@@ -214,7 +200,7 @@ try {
     await evaluate(`document.querySelector('[data-bookmark-id="${bookmarkId}"]').dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}))`)
     for(let i=0;i<50;i++){const t=await send('Target.getTargetInfo',{targetId});if(t.targetInfo.url.startsWith('https://www.bilibili.com/'))break;if(i===49)throw Error('current tab open missing');await new Promise(r=>setTimeout(r,100))}
     await call('Page.navigate',{url:applicationUrl})
-    await wait('!!document.querySelector(".heat-card")')
+    await wait('!!document.querySelector(".shortcut")')
     nativeChecks.push('foreground-and-current-tab-open')
     const downloadPath=await mkdtemp(join(tmpdir(),'tabnest-compat-recovery-'))
     await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath})
@@ -226,7 +212,7 @@ try {
     assert.ok(recoveryName,'compatibility recovery export missing')
     assert.equal(JSON.parse(await readFile(join(downloadPath,recoveryName),'utf8')).format,'tabnest-recovery')
     await call('Page.reload')
-    await wait('!!document.querySelector(".heat-card")')
+    await wait('!!document.querySelector(".shortcut")')
     await evaluate(`document.querySelector('[aria-label="外观与偏好"]').click()`)
     await wait('!!document.querySelector(".settings-dialog")')
     await evaluate(`(()=>{[...document.querySelectorAll('.settings-navigation [role="tab"]')].find(b=>b.textContent==='数据').click()})()`)
@@ -247,10 +233,10 @@ try {
     userAgent: version.userAgent,
     executable: wslBrowser || executable,
     checks: [
-      native ? "native-mv3-load-and-bookmark-events" : "heat-render",
+      native ? "native-mv3-load-and-bookmark-events" : "homepage-render",
       "local-pinyin-search",
       "centered-dialog",
-      "single-tree-mode-transition-fixed-height",
+      "single-tree-library-navigation",
       ...nativeChecks,
     ],
     modeFrames: modeFrames.length,

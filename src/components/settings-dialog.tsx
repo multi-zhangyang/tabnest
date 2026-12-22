@@ -219,10 +219,11 @@ export function SettingsDialog({
                         </Field>
                         <Field orientation="horizontal">
                           <FieldLabel htmlFor="online-icons">
-                            在线图标
+                            在线高清图标
                           </FieldLabel>
                           <Switch
                             id="online-icons"
+                            title="允许直接向书签网站请求高清图标"
                             checked={settings.onlineIcons}
                             onCheckedChange={(onlineIcons) =>
                               onChange({ onlineIcons })
@@ -303,7 +304,13 @@ export function SettingsDialog({
                   className="settings-reset"
                   variant="ghost"
                   onClick={async () => {
-                    if (await onChange(DEFAULT_SETTINGS)) setTheme("dark")
+                    if (
+                      await onChange({
+                        ...DEFAULT_SETTINGS,
+                        pinnedUrls: settings.pinnedUrls,
+                      })
+                    )
+                      setTheme("light")
                   }}
                 >
                   <RotateCcw data-icon="inline-start" />

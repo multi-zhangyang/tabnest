@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ChevronsUpDown, Folder } from "lucide-react"
+import { ChevronsUpDown, Folder, Ellipsis } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Popover,
@@ -22,6 +22,7 @@ export function FolderPicker({
   value,
   onChange,
   disabled = false,
+  browse = false,
   id,
   className,
 }: {
@@ -29,6 +30,7 @@ export function FolderPicker({
   value: string
   onChange: (id: string) => void
   disabled?: boolean
+  browse?: boolean
   id?: string
   className?: string
 }) {
@@ -39,21 +41,29 @@ export function FolderPicker({
         <Button
           id={id}
           type="button"
-          variant="outline"
+          variant={browse ? "ghost" : "outline"}
           role="combobox"
           aria-expanded={open}
-          aria-label="目标文件夹"
+          aria-label={browse ? "更多文件夹" : "目标文件夹"}
           className={cn(
-            "folder-picker-trigger w-full min-w-0 justify-between",
+            browse
+              ? "more-folders"
+              : "folder-picker-trigger w-full min-w-0 justify-between",
             className
           )}
           disabled={disabled}
         >
-          <span className="min-w-0 truncate">
-            {folders.find((folder) => folder.id === value)?.path ||
-              "选择文件夹"}
-          </span>
-          <ChevronsUpDown data-icon="inline-end" />
+          {browse ? (
+            <Ellipsis />
+          ) : (
+            <>
+              <span className="min-w-0 truncate">
+                {folders.find((folder) => folder.id === value)?.path ||
+                  "选择文件夹"}
+              </span>
+              <ChevronsUpDown data-icon="inline-end" />
+            </>
+          )}
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -71,7 +81,7 @@ export function FolderPicker({
                   key={folder.id}
                   value={folder.id}
                   keywords={[folder.path]}
-                  disabled={folder.readOnly}
+                  disabled={!browse && folder.readOnly}
                   onSelect={() => {
                     onChange(folder.id)
                     setOpen(false)

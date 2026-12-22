@@ -45,6 +45,7 @@ export function brandOf(url: string) {
   const found = brands[domain]
   return {
     icon: found ? `./brands/${found[0]}` : undefined,
+    artwork: found ? `./shortcuts/${found[0].split(".")[0]}.webp` : undefined,
     tone:
       found?.[1] ||
       ["blue", "green", "orange", "rose", "purple", "amber", "olive", "rust"][

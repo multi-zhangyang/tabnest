@@ -34,7 +34,7 @@ export function useLibraryActions({
 }: {
   data: BookmarkData
   settings: AppSettings
-  patchSettings: (patch: Partial<AppSettings>) => void
+  patchSettings: (patch: Partial<AppSettings>) => Promise<boolean>
   recordClick: (url: string) => Promise<void>
   reload: () => Promise<void>
 }) {
@@ -54,7 +54,7 @@ export function useLibraryActions({
       }
       if (target !== "current") {
         const record = () =>
-          recordClick(item.url).catch(() => toast.error("热度保存失败"))
+          recordClick(item.url).catch(() => toast.error("打开次数保存失败"))
         if (!DEMO) {
           const opening =
             target === "window"
@@ -90,6 +90,14 @@ export function useLibraryActions({
   const actions = useMemo<BookmarkActions>(
     () => ({
       open,
+      togglePin: async ({ url }) => {
+        const pinned = settings.pinnedUrls.includes(url)
+        const pinnedUrls = pinned
+          ? settings.pinnedUrls.filter(value => value !== url)
+          : [url, ...settings.pinnedUrls]
+        if (await patchSettings({ pinnedUrls, ...(!pinned && {homeFolderId: ""}) }))
+          toast.success(pinned ? "已取消固定" : "已固定到首页「全部」")
+      },
       edit: (item) => setOverlay({ type: "bookmark", item }),
       remove: (item) => setOverlay({ type: "delete-bookmark", item }),
       copy: (url) => {
@@ -109,7 +117,7 @@ export function useLibraryActions({
           )
       },
     }),
-    [open, patchSettings, reload]
+    [open, patchSettings, reload, settings.pinnedUrls]
   )
   const deleteFolder = useCallback(
     function deleteFolder(folder: BookmarkFolder) {

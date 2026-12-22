@@ -1,5 +1,5 @@
 import { memo, useState } from "react"
-import type { CSSProperties, MouseEvent } from "react"
+import type { MouseEvent } from "react"
 import {
   ArrowDown,
   ArrowUp,
@@ -7,6 +7,8 @@ import {
   ExternalLink,
   MousePointer2,
   Pencil,
+  Pin,
+  PinOff,
   Trash2,
 } from "lucide-react"
 import {
@@ -43,6 +45,7 @@ import { queryTokens } from "@/lib/search-tokens"
 export type BookmarkActions = {
   open: (item: BookmarkItem, target?: OpenTarget) => void
   edit: (item: BookmarkItem) => void
+  togglePin: (item: BookmarkItem) => void
   remove: (item: BookmarkItem) => void
   copy: (url: string) => void
   move: (item: BookmarkItem, direction: -1 | 1) => void
@@ -76,184 +79,163 @@ export function Highlight({ text, query }: { text: string; query: string }) {
   return <>{parts}</>
 }
 
-export const BookmarkCard = memo(
-  function BookmarkCard({
-    item,
-    settings,
-    actions,
-    style,
-    heat = false,
-    vertical = false,
-    query = "",
-    selected = false,
-    compact = false,
-    tiny = false,
-    count = 0,
-    heatSize,
-  }: {
-    item: BookmarkItem
-    settings: AppSettings
-    actions: BookmarkActions
-    style?: CSSProperties
-    heat?: boolean
-    vertical?: boolean
-    query?: string
-    selected?: boolean
-    compact?: boolean
-    tiny?: boolean
-    count?: number
-    heatSize?: { width: number; height: number }
-  }) {
-    const navigableUrl = safeUrl(item.url)
-    const brand = brandOf(item.url)
-    const management = useBookmarkManagement()
-    const [previewOpen, setPreviewOpen] = useState(false)
-    const [presentation, setPresentation] = useState<"icon" | "title" | "full">(
-      "full"
-    )
-    if (heatSize) {
-      const edge = Math.min(heatSize.width, heatSize.height),
-        area = heatSize.width * heatSize.height
-      const iconThreshold = presentation === "icon" ? 88 : 72
-      const fullThreshold = presentation === "full" ? 18000 : 22000
-      const next =
-        edge < iconThreshold || area < 6200
-          ? "icon"
-          : area < fullThreshold || edge < 104
-            ? "title"
-            : "full"
-      if (next !== presentation) setPresentation(next)
+export const BookmarkCard = memo(function BookmarkCard({
+  item,
+  settings,
+  actions,
+  shortcut = false,
+  query = "",
+  selected = false,
+  count = 0,
+}: {
+  item: BookmarkItem
+  settings: AppSettings
+  actions: BookmarkActions
+  shortcut?: boolean
+  query?: string
+  selected?: boolean
+  count?: number
+}) {
+  const navigableUrl = safeUrl(item.url)
+  const brand = brandOf(item.url)
+  const management = useBookmarkManagement()
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const pinned = settings.pinnedUrls.includes(item.url)
+  function activate(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.button !== 0) return
+    event.preventDefault()
+    if (management?.active) {
+      management.toggle(item)
+      return
     }
-    function activate(event: MouseEvent<HTMLAnchorElement>) {
-      if (event.button !== 0) return
-      event.preventDefault()
-      if (management?.active) {
-        management.toggle(item)
-        return
-      }
-      actions.open(item, openTarget(event, settings.newTab))
-    }
-    return (
-      <div
-        className={cn("bookmark-cell", heat && "heat-cell")}
-        data-item-id={item.id}
-        style={style}
-        data-checked={management?.selectedIds.has(item.id) || undefined}
-        data-drop={management?.drop === item.id || undefined}
-      >
-        <ContextMenu onOpenChange={() => setPreviewOpen(false)}>
-          <HoverCard
-            open={previewOpen}
-            onOpenChange={(open) => {
-              // Delayed hover/focus must not put a preview above an active action.
-              if (
-                !open ||
-                (!management?.active &&
-                  !management?.drop &&
-                  !document.querySelector(
-                    '[role="menu"], [role="dialog"], [role="alertdialog"]'
-                  ))
-              )
-                setPreviewOpen(open)
-            }}
-            openDelay={350}
-            closeDelay={100}
-          >
-            <ContextMenuTrigger asChild>
-              <HoverCardTrigger asChild>
-                <a
-                  href={navigableUrl}
-                  role={navigableUrl ? undefined : "button"}
-                  onKeyDown={(event) => {
-                    if (!navigableUrl && ["Enter", " "].includes(event.key)) {
-                      event.preventDefault()
-                      actions.copy(item.url)
-                    }
-                  }}
-                  onClick={activate}
-                  onAuxClick={(event) => {
-                    if (event.button === 1) {
-                      event.preventDefault()
-                      if (!management?.active)
-                        actions.open(item, openTarget(event, settings.newTab))
-                    }
-                  }}
-                  target={settings.newTab ? "_blank" : undefined}
-                  tabIndex={management?.active ? -1 : 0}
-                  rel="noopener noreferrer"
-                  data-bookmark-id={item.id}
-                  data-clicks={count}
-                  data-tone={brand.tone}
-                  data-selected={selected || undefined}
-                  data-compact={compact || undefined}
-                  data-tiny={tiny || undefined}
-                  data-presentation={heat ? presentation : undefined}
-                  onFocus={() => {
-                    if (heat && presentation === "icon" && !management?.active)
-                      setPreviewOpen(true)
-                  }}
-                  onBlur={() => setPreviewOpen(false)}
-                  className={cn(
-                    "bookmark-card",
-                    heat && "heat-card",
-                    vertical && "vertical-card"
+    actions.open(item, openTarget(event, settings.newTab))
+  }
+  return (
+    <div
+      className="bookmark-cell"
+      data-item-id={item.id}
+      data-checked={management?.selectedIds.has(item.id) || undefined}
+      data-drop={management?.drop === item.id || undefined}
+    >
+      <ContextMenu onOpenChange={() => setPreviewOpen(false)}>
+        <HoverCard
+          open={previewOpen}
+          onOpenChange={(open) => {
+            // Delayed hover/focus must not put a preview above an active action.
+            if (
+              !open ||
+              (!management?.active &&
+                !management?.drop &&
+                !document.querySelector(
+                  '[role="menu"], [role="dialog"], [role="alertdialog"]'
+                ))
+            )
+              setPreviewOpen(open)
+          }}
+          openDelay={shortcut ? 650 : 350}
+          closeDelay={100}
+        >
+          <ContextMenuTrigger asChild>
+            <HoverCardTrigger asChild>
+              <a
+                href={navigableUrl}
+                role={navigableUrl ? undefined : "button"}
+                onKeyDown={(event) => {
+                  if (!navigableUrl && ["Enter", " "].includes(event.key)) {
+                    event.preventDefault()
+                    actions.copy(item.url)
+                  }
+                }}
+                onClick={activate}
+                onAuxClick={(event) => {
+                  if (event.button === 1) {
+                    event.preventDefault()
+                    if (!management?.active)
+                      actions.open(item, openTarget(event, settings.newTab))
+                  }
+                }}
+                target={settings.newTab ? "_blank" : undefined}
+                tabIndex={management?.active ? -1 : 0}
+                rel="noopener noreferrer"
+                data-bookmark-id={item.id}
+                data-clicks={count}
+                data-tone={brand.tone}
+                data-selected={selected || undefined}
+                data-pinned={pinned || undefined}
+                onBlur={() => setPreviewOpen(false)}
+                className={cn("bookmark-card", shortcut && "shortcut")}
+                draggable={!shortcut && !item.readOnly}
+                onDragStart={(event) => {
+                  setPreviewOpen(false)
+                  management?.dragStart(event, item)
+                }}
+                onDragEnd={() => management?.dragEnd()}
+                onDragOver={(event) => {
+                  if (!shortcut)
+                    management?.dragOver(event, item.id, item.readOnly)
+                }}
+                onDrop={(event) => {
+                  const bounds = event.currentTarget.getBoundingClientRect()
+                  const list =
+                    event.currentTarget.closest<HTMLElement>(".section-board")
+                      ?.dataset.layout === "list"
+                  if (!shortcut && item.parentId)
+                    management?.dropOn(
+                      event,
+                      {
+                        parentId: item.parentId,
+                        anchorId: item.id,
+                        after: list
+                          ? event.clientY > bounds.top + bounds.height / 2
+                          : event.clientX > bounds.left + bounds.width / 2,
+                      },
+                      item.readOnly
+                    )
+                }}
+                aria-label={`${item.title} · ${domainOf(item.url)}`}
+              >
+                <Card className="bookmark-surface">
+                  {settings.iconMode === "favicon" && (
+                    <CardContent className="bookmark-icon">
+                      <Favicon
+                        artwork={shortcut}
+                        url={item.url}
+                        label={item.title}
+                        online={settings.onlineIcons}
+                      />
+                    </CardContent>
                   )}
-                  draggable={!heat && !item.readOnly}
-                  onDragStart={(event) => {
-                    setPreviewOpen(false)
-                    management?.dragStart(event, item)
-                  }}
-                  onDragEnd={() => management?.dragEnd()}
-                  onDragOver={(event) => {
-                    if (!heat)
-                      management?.dragOver(event, item.id, item.readOnly)
-                  }}
-                  onDrop={(event) => {
-                    const bounds = event.currentTarget.getBoundingClientRect()
-                    const list =
-                      event.currentTarget.closest<HTMLElement>(".section-board")
-                        ?.dataset.layout === "list"
-                    if (!heat && item.parentId)
-                      management?.dropOn(
-                        event,
-                        {
-                          parentId: item.parentId,
-                          anchorId: item.id,
-                          after: list
-                            ? event.clientY > bounds.top + bounds.height / 2
-                            : event.clientX > bounds.left + bounds.width / 2,
-                        },
-                        item.readOnly
-                      )
-                  }}
-                  aria-label={`${item.title} · ${domainOf(item.url)}`}
-                >
-                  <Card className="bookmark-surface">
-                    {(settings.iconMode === "favicon" ||
-                      (heat && presentation === "icon")) && (
-                      <CardContent className="bookmark-icon">
-                        <Favicon
-                          url={item.url}
-                          label={item.title}
-                          online={settings.onlineIcons}
-                        />
-                      </CardContent>
+                  <CardHeader className="bookmark-copy">
+                    <CardTitle className="bookmark-title">
+                      <Highlight text={item.title} query={query} />
+                    </CardTitle>
+                    {settings.showDomain && !shortcut && (
+                      <CardDescription className="bookmark-domain">
+                        <Highlight text={domainOf(item.url)} query={query} />
+                      </CardDescription>
                     )}
-                    <CardHeader className="bookmark-copy">
-                      <CardTitle className="bookmark-title">
-                        <Highlight text={item.title} query={query} />
-                      </CardTitle>
-                      {settings.showDomain && (
-                        <CardDescription className="bookmark-domain">
-                          <Highlight text={domainOf(item.url)} query={query} />
-                        </CardDescription>
-                      )}
-                    </CardHeader>
-                  </Card>
-                </a>
-              </HoverCardTrigger>
-            </ContextMenuTrigger>
-            <HoverCardContent side="top" className="w-72">
+                  </CardHeader>
+                </Card>
+                {shortcut && pinned && (
+                  <Pin className="pin-mark" aria-label="已固定" />
+                )}
+              </a>
+            </HoverCardTrigger>
+          </ContextMenuTrigger>
+          <HoverCardContent
+            side="top"
+            className={shortcut ? "shortcut-tooltip w-fit max-w-64" : "w-72"}
+          >
+            {shortcut ? (
+              <div className="flex min-w-0 flex-col items-center gap-1">
+                <span className="line-clamp-2 break-all">{item.title}</span>
+                {settings.showDomain && (
+                  <span className="max-w-full truncate text-xs text-muted-foreground">
+                    {domainOf(item.url)}
+                  </span>
+                )}
+              </div>
+            ) : (
               <div className="flex items-center gap-3 p-1">
                 <Favicon
                   url={item.url}
@@ -273,78 +255,68 @@ export const BookmarkCard = memo(
                   {count.toLocaleString()}
                 </Badge>
               </div>
-            </HoverCardContent>
-          </HoverCard>
-          <ContextMenuContent className="w-48">
-            <ContextMenuGroup>
-              <ContextMenuItem
-                disabled={!navigableUrl}
-                onSelect={() => actions.open(item, "foreground")}
-              >
-                <ExternalLink />
-                在新标签页打开
-              </ContextMenuItem>
-              <ContextMenuItem
-                disabled={item.readOnly}
-                onSelect={() => actions.edit(item)}
-              >
-                <Pencil />
-                编辑书签
-              </ContextMenuItem>
-              <ContextMenuItem onSelect={() => actions.copy(item.url)}>
-                <Copy />
-                复制网址
-              </ContextMenuItem>
-            </ContextMenuGroup>
-            <ContextMenuSeparator />
-            <ContextMenuGroup>
-              <ContextMenuItem
-                disabled={item.readOnly}
-                onSelect={() => actions.move(item, -1)}
-              >
-                <ArrowUp />
-                上移
-              </ContextMenuItem>
-              <ContextMenuItem
-                disabled={item.readOnly}
-                onSelect={() => actions.move(item, 1)}
-              >
-                <ArrowDown />
-                下移
-              </ContextMenuItem>
-            </ContextMenuGroup>
-            <ContextMenuSeparator />
-            <ContextMenuGroup>
-              <ContextMenuItem
-                disabled={item.readOnly}
-                variant="destructive"
-                onSelect={() => actions.remove(item)}
-              >
-                <Trash2 />
-                删除书签
-              </ContextMenuItem>
-            </ContextMenuGroup>
-          </ContextMenuContent>
-        </ContextMenu>
-        <BookmarkCheckbox item={item} />
-      </div>
-    )
-  },
-  (previous, next) => {
-    const { style: beforeStyle, heatSize: beforeSize, ...before } = previous
-    const { style: afterStyle, heatSize: afterSize, ...after } = next
-    return (
-      Object.keys(before).length === Object.keys(after).length &&
-      Object.entries(before).every(
-        ([key, value]) => value === after[key as keyof typeof after]
-      ) &&
-      beforeSize?.width === afterSize?.width &&
-      beforeSize?.height === afterSize?.height &&
-      Object.keys(beforeStyle || {}).length ===
-        Object.keys(afterStyle || {}).length &&
-      Object.entries(beforeStyle || {}).every(
-        ([key, value]) => value === afterStyle?.[key as keyof CSSProperties]
-      )
-    )
-  }
-)
+            )}
+          </HoverCardContent>
+        </HoverCard>
+        <ContextMenuContent className="w-48">
+          <ContextMenuGroup>
+            <ContextMenuItem
+              disabled={!navigableUrl}
+              onSelect={() => actions.open(item, "foreground")}
+            >
+              <ExternalLink />
+              在新标签页打开
+            </ContextMenuItem>
+            <ContextMenuItem
+              disabled={!navigableUrl}
+              onSelect={() => actions.togglePin(item)}
+            >
+              {pinned ? <PinOff /> : <Pin />}
+              {pinned ? "取消首页固定" : "固定到首页"}
+            </ContextMenuItem>
+            <ContextMenuItem
+              disabled={item.readOnly}
+              onSelect={() => actions.edit(item)}
+            >
+              <Pencil />
+              编辑书签
+            </ContextMenuItem>
+            <ContextMenuItem onSelect={() => actions.copy(item.url)}>
+              <Copy />
+              复制网址
+            </ContextMenuItem>
+          </ContextMenuGroup>
+          <ContextMenuSeparator />
+          <ContextMenuGroup>
+            <ContextMenuItem
+              disabled={item.readOnly}
+              onSelect={() => actions.move(item, -1)}
+            >
+              <ArrowUp />
+              上移
+            </ContextMenuItem>
+            <ContextMenuItem
+              disabled={item.readOnly}
+              onSelect={() => actions.move(item, 1)}
+            >
+              <ArrowDown />
+              下移
+            </ContextMenuItem>
+          </ContextMenuGroup>
+          <ContextMenuSeparator />
+          <ContextMenuGroup>
+            <ContextMenuItem
+              disabled={item.readOnly}
+              variant="destructive"
+              onSelect={() => actions.remove(item)}
+            >
+              <Trash2 />
+              删除书签
+            </ContextMenuItem>
+          </ContextMenuGroup>
+        </ContextMenuContent>
+      </ContextMenu>
+      <BookmarkCheckbox item={item} />
+    </div>
+  )
+})

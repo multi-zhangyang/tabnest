@@ -40,7 +40,7 @@ try {
   }
   const aria = async (label) => {
     await page.locator(`[aria-label="${label}"]`).click()
-    if (label === "书签拼图" || label === "文件夹视图")
+    if (label === "返回首页" || label === "书签库")
       await page.waitForFunction(
         () => !document.querySelector(".view-panel").inert
       )
@@ -72,7 +72,7 @@ try {
     await page.mouse.move(0, 0)
     await delay(550)
     return page.evaluate(() => {
-      const cards = [...document.querySelectorAll(".heat-card")].map((el) => {
+      const cards = [...document.querySelectorAll(".shortcut")].map((el) => {
         const b = el.getBoundingClientRect()
         const content = [...el.querySelectorAll(".site-icon, .bookmark-copy")]
           .filter((child) => child.getClientRects().length)
@@ -116,10 +116,10 @@ try {
           document.documentElement.scrollWidth - innerWidth
         ),
         verticalOverflow: document.documentElement.scrollHeight - innerHeight,
-        outOfCanvas: [...document.querySelectorAll(".heat-card")]
+        outOfCanvas: [...document.querySelectorAll(".shortcut")]
           .filter((el) => {
             const card = el.getBoundingClientRect(),
-              canvas = el.closest(".heat-canvas").getBoundingClientRect()
+              canvas = el.closest(".launcher-links").getBoundingClientRect()
             return (
               card.top < canvas.top - 1 ||
               card.left < canvas.left - 1 ||
@@ -132,13 +132,14 @@ try {
     })
   }
   await openPreview(page, base, { waitUntil: "networkidle0" })
-  await page.waitForSelector(".heat-card")
+  await page.waitForSelector(".shortcut")
   assert.equal((await geometry()).count, 24)
+  await toggleTheme()
   for (const [width, height, name] of [
-    [1440, 900, "heat-dark"],
-    [1820, 864, "heat-wide"],
-    [1024, 768, "heat-laptop"],
-    [390, 844, "heat-mobile"],
+    [1440, 900, "home-dark"],
+    [1820, 864, "home-wide"],
+    [1024, 768, "home-laptop"],
+    [390, 844, "home-mobile"],
   ]) {
     await page.setViewport({ width, height, deviceScaleFactor: 1 })
     const result = await geometry()
@@ -151,7 +152,7 @@ try {
   }
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 })
   await delay(240)
-  const initial = await page.$eval('[data-bookmark-id="l2"]', (el) => ({
+  const initial = await page.$eval('[data-bookmark-id="b2"]', (el) => ({
     area: el.offsetWidth * el.offsetHeight,
     icon: el.querySelector(".site-icon").getBoundingClientRect().width,
     clicks: Number(el.dataset.clicks),
@@ -161,29 +162,29 @@ try {
   })
   await page.keyboard.down("Control")
   for (let index = 0; index < 9; index++) {
-    await page.click('[data-bookmark-id="l2"]')
+    await page.click('[data-bookmark-id="b2"]')
     await delay(240)
   }
   await page.keyboard.up("Control")
   await page.waitForFunction(
     (count) =>
       Number(
-        document.querySelector('[data-bookmark-id="l2"]').dataset.clicks
+        document.querySelector('[data-bookmark-id="b2"]').dataset.clicks
       ) ===
       count + 9,
     {},
     initial.clicks
   )
-  const grown = await page.$eval('[data-bookmark-id="l2"]', (el) => ({
+  const grown = await page.$eval('[data-bookmark-id="b2"]', (el) => ({
     area: el.offsetWidth * el.offsetHeight,
     icon: el.querySelector(".site-icon").getBoundingClientRect().width,
   }))
-  assert.ok(grown.area > initial.area * 1.5)
+  assert.equal(grown.area, initial.area)
   assert.ok(
     grown.icon >= initial.icon && grown.icon <= 84.1,
     "bounded icon size"
   )
-  checks.push({ name: "real-click-growth", initial, grown })
+  checks.push({ name: "real-click-stable-layout", initial, grown })
   await page.mouse.move(0, 0)
   assert.equal(
     await page.$$eval("button", (els) =>
@@ -192,7 +193,7 @@ try {
     false
   )
   await toggleTheme()
-  await shot("heat-light")
+  await shot("home-light")
   assert.equal(
     await page.evaluate(() =>
       document.documentElement.classList.contains("light")
@@ -231,7 +232,7 @@ try {
     1
   )
   assert.ok(await page.$(".search-dialog"))
-  assert.ok(await page.$(".heat-card"))
+  assert.ok(await page.$(".shortcut"))
   await shot("search")
   await page.keyboard.press("Escape")
   await newBookmark()
@@ -249,7 +250,7 @@ try {
   await click('[role="dialog"] button', "保存")
   await page.waitForFunction(() => !document.querySelector('[role="dialog"]'))
   await page.reload({ waitUntil: "networkidle0" })
-  assert.equal(await page.$$eval(".heat-card", (els) => els.length), 25)
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("tabnest:demo-bookmarks:v2")).data.groups.flatMap(g=>g.items).length),25)
   await showSearchResults(page, "Refactor test")
   await page.waitForFunction(
     () => document.querySelectorAll(".bookmark-card").length === 1
@@ -282,10 +283,8 @@ try {
     await page.evaluate(() => document.body.textContent.includes("最近添加")),
     false
   )
-  assert.equal(
-    await page.$$eval('.main-tabs [role="tab"]', (els) => els.length),
-    2
-  )
+  assert.equal(await page.$$eval('.launcher-tabs [role="tab"]',els=>els.length),6)
+  await aria("书签库")
   await aria("统计")
   await page.waitForSelector(".stats-view")
   const statsAccessibility = await new AxePuppeteer(page, axe.source)
@@ -304,14 +303,13 @@ try {
   )
   await shot("statistics")
   await page.keyboard.press("Escape")
-  await aria("文件夹视图")
   await page.waitForSelector(".section-board")
   assert.equal(
     await page.$$eval(".section-bookmarks .bookmark-card", (els) => els.length),
     24
   )
   assert.equal(await page.$(".folder-sidebar"), null)
-  assert.equal(await page.$(".heat-card"), null)
+  assert.equal(await page.$(".shortcut"), null)
   await shot("groups")
   const folderAccessibility = await new AxePuppeteer(page, axe.source)
     .withTags(["wcag2a", "wcag2aa"])
@@ -359,7 +357,7 @@ try {
   await page.type("#folder-title", "验收文件夹")
   await click('[role="dialog"] button', "保存")
   await page.waitForFunction(() => !document.querySelector('[role="dialog"]'))
-  await aria("文件夹视图")
+  await aria("书签库")
   assert.ok(
     await page.evaluate(() =>
       [...document.querySelectorAll(".section-slot")].some((el) =>
@@ -489,15 +487,16 @@ try {
     localStorage.setItem("tabnest:settings", JSON.stringify({ layout: "heat" }))
   })
   await page.reload({ waitUntil: "networkidle0" })
-  await page.waitForSelector(".heat-card")
+  await page.waitForSelector(".shortcut")
   const bulk = await geometry()
-  assert.equal(bulk.count, 180)
+  assert.equal(bulk.count, 32)
   assert.equal(bulk.overlaps, 0)
-  assert.ok(bulk.verticalOverflow > 0)
+  assert.equal(bulk.verticalOverflow,0)
   assert.deepEqual(bulk.outOfCanvas, [])
   assert.deepEqual(bulk.contentOverflows, [])
-  assert.equal(await page.$('[aria-label="下一页"]'), null)
-  await shot("heat-dense")
+  await aria("下一页书签")
+  assert.ok(await page.$('[data-bookmark-id="bulk-32"]'))
+  await shot("home-dense")
   await showSearchResults(page, "第179项")
   await page.waitForFunction(
     () => document.querySelectorAll(".bookmark-card").length === 1
@@ -518,10 +517,11 @@ try {
     )
   }, fixture)
   await page.reload({ waitUntil: "networkidle0" })
+  await aria("书签库")
   await page.waitForSelector('.section-board[data-layout="grid"]')
   assert.equal(await page.$$eval(".section-slot", (els) => els.length), 5)
   assert.equal(await page.$(".folder-sidebar"), null)
-  assert.equal(await page.$(".heat-card"), null)
+  assert.equal(await page.$(".shortcut"), null)
   assert.equal(
     await page.evaluate(() => document.body.textContent.includes("所有文件夹")),
     false
@@ -645,6 +645,7 @@ try {
   )
   await aria("收起文件夹 AI-Space")
   await page.reload({ waitUntil: "networkidle0" })
+  await aria("书签库")
   await page.waitForSelector('.section-board[data-layout="list"]')
   assert.equal(
     await page.$$eval(
@@ -711,16 +712,16 @@ try {
   await page.type("#bookmark-url", "https://github.com")
   await page.type("#bookmark-title", "首个书签")
   await click('[role="dialog"] button', "保存")
-  await page.waitForSelector(".heat-card")
-  assert.equal(await page.$$eval(".heat-card", (els) => els.length), 1)
+  await page.waitForSelector(".shortcut")
+  assert.equal(await page.$$eval(".shortcut", (els) => els.length), 1)
   checks.push({
     name: "data-edge-cases",
     passed: [
       "new-folder",
       "json-export",
       "180-bookmarks",
-      "continuous-scroll-without-pagination",
-      "full-canvas-search",
+      "homepage-pagination",
+      "full-library-search",
       "create-from-empty",
     ],
   })

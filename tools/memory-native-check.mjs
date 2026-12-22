@@ -5,6 +5,7 @@ import { resolve } from "node:path"
 import os from 'node:os'
 import { launchBrowser } from "./runtime.mjs"
 const samples=[], errors=[]
+const shortcutSelector=process.env.MEMORY_LABEL==='baseline'?'.heat-card':'.shortcut'
 const testedVersion=JSON.parse(await readFile(resolve(process.env.MEMORY_DIST||'dist','manifest.json'),'utf8')).version
 const frozen=JSON.parse(await readFile('artifacts/candidate.json','utf8'))
 const testedZipSha256=process.env.MEMORY_LABEL==='baseline'?(await readFile('artifacts/baseline-2.7.0/TabNest-v2.7.0.zip.sha256','utf8')).trim().split(/\s/)[0]:frozen.sha256
@@ -22,7 +23,7 @@ function processMemory(){
 }
 try {
  const id=await browser.installExtension(resolve(process.env.MEMORY_DIST || 'dist'))
- const seed=await browser.newPage();await seed.goto(`chrome-extension://${id}/index.html`);await seed.waitForSelector('.brand')
+ const seed=await browser.newPage();await seed.goto(`chrome-extension://${id}/index.html`);await seed.waitForSelector(process.env.MEMORY_LABEL==='baseline'?'.brand':'.launcher')
  const count=Number(process.env.MEMORY_COUNT||5000)
  await seed.evaluate(async(count)=>{
   const folder=await chrome.bookmarks.create({parentId:'1',title:'内存验收'})
@@ -41,7 +42,7 @@ try {
   samples.push(result);console.log(JSON.stringify(result));return result
  }
  for(const targetCount of [1,5,10]){
-  while(pages.length<targetCount){const page=await browser.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(`chrome-extension://${id}/index.html`);await page.waitForSelector('.heat-card');pages.push(page)}
+  while(pages.length<targetCount){const page=await browser.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(`chrome-extension://${id}/index.html`);await page.waitForSelector(shortcutSelector);pages.push(page)}
   await new Promise(r=>setTimeout(r,2000))
   await sample('opened')
  }
@@ -51,7 +52,7 @@ try {
   await active.locator('[aria-label="打开搜索"]').click()
   const input=await active.waitForSelector('[aria-label="搜索书签"]');await input.type(`memory.test/${i}`)
   await active.waitForSelector(`[data-value^="bookmark:"]`);await active.keyboard.press('Escape')
-  await active.evaluate(()=>document.querySelector('.heat-card').dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,ctrlKey:true})))
+  await active.evaluate(selector=>document.querySelector(selector).dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,ctrlKey:true})),shortcutSelector)
   await new Promise(r=>setTimeout(r,100))
   for(const other of await browser.pages())if(!pages.includes(other))await other.close()
  }
@@ -59,7 +60,7 @@ try {
  const blank=await browser.newPage();await blank.bringToFront()
  await new Promise(r=>setTimeout(r,31000))
  const idle=await sample('background-idle')
- await active.bringToFront();await active.waitForSelector('.heat-card')
+ await active.bringToFront();await active.waitForSelector(shortcutSelector)
  const resumed=await sample('resumed')
  const heapGrowthBytes=resumed.pageHeapBytes-baseline.pageHeapBytes
  while(pages.length>1)await pages.pop().close()

@@ -9,12 +9,12 @@ try {
  const id=await browser.installExtension(resolve('dist')),page=await browser.newPage()
  page.on('pageerror',e=>errors.push(e.message))
  await page.goto(`chrome-extension://${id}/index.html`)
- await page.waitForSelector('.brand')
+ await page.waitForSelector('.launcher')
  await page.evaluate(async()=>{
   await chrome.bookmarks.create({parentId:'1',title:'恢复验收',url:'https://recovery.test/'})
   await chrome.storage.local.set({'tabnest:clicks':{schemaVersion:1,revision:4,updatedAt:new Date().toISOString(),data:{'https://recovery.test/':74}}})
  })
- await page.waitForSelector('.heat-card')
+ await page.waitForSelector('.shortcut')
  const directory=await mkdtemp(join(tmpdir(),'tabnest-recovery-'))
  const cdp=await browser.target().createCDPSession()
  await cdp.send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:directory,eventsEnabled:true})
@@ -23,7 +23,7 @@ try {
   document.fonts.load=()=>{throw Error('Injected render failure')}
   localStorage.setItem('tabnest:demo-bookmarks:v2','irrelevant')
  })
- // Use a malformed, previously valid layout update to exercise the outer boundary.
+ // Use a failing theme change to exercise the outer boundary.
  await page.evaluate(async()=>{
   window.matchMedia=()=>{throw Error('Injected theme failure')}
   window.dispatchEvent(new StorageEvent('storage',{key:'theme',newValue:'system',storageArea:localStorage}))
@@ -45,10 +45,10 @@ try {
  assert.deepEqual(await page.evaluate(async()=>({local:await chrome.storage.local.get(null),theme:localStorage.getItem('theme')})),before,'emergency export mutated storage')
  checks.push({name:'outer-boundary-read-only-download',sections:Object.keys(recovery.sections)})
  await page.reload()
- await page.waitForSelector('.heat-card')
+ await page.waitForSelector('.shortcut')
  const second=await browser.newPage()
  await second.goto(`chrome-extension://${id}/index.html`)
- await second.waitForSelector('.heat-card')
+ await second.waitForSelector('.shortcut')
  await page.evaluate(async()=>{
   const book=(await chrome.bookmarks.getChildren('1'))[0]
   await chrome.bookmarks.update(book.id,{title:'原生修改'})
@@ -56,7 +56,7 @@ try {
   await chrome.storage.local.set({'tabnest:clicks':{...current,revision:current.revision+1,data:{'https://recovery.test/':75}}})
  })
  await second.bringToFront()
- await second.waitForFunction(()=>document.querySelector('.heat-card')?.dataset.clicks==='75')
+ await second.waitForFunction(()=>document.querySelector('.shortcut')?.dataset.clicks==='75')
  await second.waitForFunction(()=>document.body.textContent.includes('原生修改'))
  checks.push({name:'background-resume-native-and-storage'})
  await second.locator('[aria-label="外观与偏好"]').click()

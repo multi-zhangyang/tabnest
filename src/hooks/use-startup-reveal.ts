@@ -11,7 +11,7 @@ export function useStartupReveal(ready: boolean) {
         !current ||
         !fontReady ||
         !document.querySelector(
-          ".heat-card, .section-card, [data-slot=empty], [data-startup-error]"
+          ".launcher, .section-card, [data-slot=empty], [data-startup-error]"
         )
       )
         return

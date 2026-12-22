@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-export const platformChecks=['units','lint','browser','extension','startup','scroll','ui-details','surfaces','product','upgrade','mosaic','heat-growth','navigation','memory','view-switch','virtual-focus','faults','quality-browser','performance','package']
+export const platformChecks=['units','lint','browser','extension','startup','scroll','ui-details','surfaces','icons','product','upgrade','navigation','memory','view-switch','virtual-focus','faults','quality-browser','performance','package']
 export const releaseChecks=['chrome-114','edge','soak','lifecycle','performance-native','performance-cpu','memory-5000','memory-20000','memory-baseline-5000','memory-baseline-20000','memory-comparison']
 export function validateEvidence(report,release,batch){
  const evidence=report.batch?report:report.evidence
@@ -14,7 +14,7 @@ export function validateEvidence(report,release,batch){
  }
  if(report.results?.some(r=>r.p95?.firstCanvasMs!==undefined)){
   const cpu=report.device?.cpuRate||1
-  const targets=cpu===4?{firstCanvasMs:3000,searchMs:200,heatUpdateMs:200,firstAreaChangeMs:300}:{firstCanvasMs:1500,searchMs:100,heatUpdateMs:100,firstAreaChangeMs:150}
+  const targets=cpu===4?{firstCanvasMs:3000,searchMs:200,heatUpdateMs:200,stableFrameMs:300}:{firstCanvasMs:1500,searchMs:100,heatUpdateMs:100,stableFrameMs:150}
   for(const row of report.results){
    assert.ok(row.samples?.length>=20,'performance requires at least twenty samples')
    for(const [metric,limit]of Object.entries(targets)){

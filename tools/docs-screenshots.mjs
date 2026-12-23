@@ -154,7 +154,7 @@ try {
         [...document.images].map((img) => img.decode().catch(() => {}))
       )
     })
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    await new Promise((resolve) => setTimeout(resolve, 480))
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth > innerWidth

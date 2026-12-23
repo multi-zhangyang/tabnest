@@ -15,6 +15,13 @@ import { STORAGE_KEYS, subscribeStorage } from "@/lib/storage"
 import { loadRecent, recordRecent } from "@/lib/recent"
 import type { RecentOpen } from "@/lib/recent"
 
+// The optimistic write, its storage confirmation and the following read often
+// contain the same settings. Preserve the rendered object in that case.
+function applySettings(next: AppSettings) {
+  return (current: AppSettings) =>
+    JSON.stringify(current) === JSON.stringify(next) ? current : next
+}
+
 export function useBookmarks() {
   const [data, setData] = useState<BookmarkData>({ groups: [], folders: [] })
   const [settings, setSettings] = useState(DEFAULT_SETTINGS)
@@ -61,7 +68,7 @@ export function useBookmarks() {
         return
       state.current.confirmed = next
       state.current.settings = next
-      setSettings(next)
+      setSettings(applySettings(next))
     } finally {
       if (
         state.current.alive &&
@@ -149,7 +156,7 @@ export function useBookmarks() {
           state.current.confirmed = next
           if (state.current.alive && request === state.current.writeRequest) {
             state.current.settings = next
-            setSettings(next)
+            setSettings(applySettings(next))
           }
           return true
         })

@@ -7,6 +7,7 @@ import { BookmarkCard } from "./bookmark-card"
 import type { LibraryActions } from "@/hooks/use-library-actions"
 import { SelectionBar, useBookmarkManagement } from "./bookmark-management"
 import { FolderDock } from "./folder-dock"
+import { useFolderTransition } from "@/hooks/use-folder-transition"
 import { Empty, EmptyTitle } from "@/components/ui/empty"
 import { SearchTrigger } from "./app-header"
 import type { BookmarkSearch } from "@/hooks/use-bookmark-search"
@@ -118,7 +119,14 @@ export function Launcher({
 }: LauncherProps) {
   const { stage, width, height, ratio } = useGridSize()
   const management = useBookmarkManagement()
-  const tab = active && !search.active ? "folder-" + active.id : "all"
+  const selected = search.active ? "" : (active?.id ?? "")
+  const tab = selected ? "folder-" + selected : "all"
+  const { switchFolder, cancelPending, exit } = useFolderTransition(
+    stage,
+    folders,
+    selected,
+    onFolderChange
+  )
   const scope = JSON.stringify([active?.id, settings.sort])
   const query = search.pageQuery
   const density = { compact: 0.85, standard: 1, loose: 1.12 }[settings.density]
@@ -145,7 +153,7 @@ export function Launcher({
       folderIndex: 0,
       index: 0,
       direction: 0,
-      animate: true,
+      animate: false,
     })
   else if (position.query !== query) {
     const folderIndex = position.query ? position.folderIndex : position.index
@@ -249,6 +257,62 @@ export function Launcher({
         .item(next % capacity)
         ?.focus({ preventScroll: true })
   }
+  const panel = (
+    <TabsContent value={tab} className="launch-panel" onKeyDown={onKeyDown}>
+      {items.length ? (
+        <>
+          <span className="sr-only" aria-live="polite">
+            {search.active
+              ? `搜索 ${search.pageQuery}`
+              : active?.title || "全部"}
+            ，第 {page + 1} 页，共 {pages} 页
+          </span>
+          <div
+            className="launcher-links shortcut-grid"
+            data-animate={position.animate || undefined}
+            key={JSON.stringify([query, page])}
+          >
+            {shown.map((item) => (
+              <BookmarkCard
+                reorder={!!active && !search.active}
+                query={search.pageQuery}
+                key={item.id}
+                item={item}
+                count={clicks[item.url] || 0}
+                settings={settings}
+                actions={library.actions}
+              />
+            ))}
+          </div>
+        </>
+      ) : (
+        <Empty className="launch-blank">
+          <EmptyTitle>
+            {search.active
+              ? "没有匹配的书签"
+              : active
+                ? "文件夹里还没有书签"
+                : "还没有书签"}
+          </EmptyTitle>
+          {search.active ? (
+            <Button variant="ghost" onClick={search.clear}>
+              清空搜索
+            </Button>
+          ) : (
+            <Button
+              className="launch-empty"
+              variant="ghost"
+              onClick={onAdd}
+              disabled={!writable}
+            >
+              <Plus data-icon="inline-start" />
+              新建书签
+            </Button>
+          )}
+        </Empty>
+      )}
+    </TabsContent>
+  )
   return (
     <section className="launcher" aria-label="首页书签">
       {management?.active ? (
@@ -259,7 +323,7 @@ export function Launcher({
       <Tabs
         className="launch-body"
         value={tab}
-        onValueChange={(v) => onFolderChange(v === "all" ? "" : v.slice(7))}
+        onValueChange={(v) => switchFolder(v === "all" ? "" : v.slice(7))}
       >
         <div
           className={
@@ -294,64 +358,8 @@ export function Launcher({
             if (Math.abs(dx) > 48) showPage(page + Math.sign(-dx))
           }}
         >
-          <TabsContent
-            value={tab}
-            className="launch-panel"
-            onKeyDown={onKeyDown}
-          >
-            {items.length ? (
-              <>
-                <span className="sr-only" aria-live="polite">
-                  {search.active
-                    ? `搜索 ${search.pageQuery}`
-                    : active?.title || "全部"}
-                  ，第 {page + 1} 页，共 {pages} 页
-                </span>
-                <div
-                  className="launcher-links"
-                  data-animate={position.animate || undefined}
-                  key={JSON.stringify([scope, query, page])}
-                >
-                  {shown.map((item) => (
-                    <BookmarkCard
-                      reorder={!!active && !search.active}
-                      query={search.pageQuery}
-                      key={item.id}
-                      item={item}
-                      count={clicks[item.url] || 0}
-                      settings={settings}
-                      actions={library.actions}
-                    />
-                  ))}
-                </div>
-              </>
-            ) : (
-              <Empty className="launch-blank">
-                <EmptyTitle>
-                  {search.active
-                    ? "没有匹配的书签"
-                    : active
-                      ? "文件夹里还没有书签"
-                      : "还没有书签"}
-                </EmptyTitle>
-                {search.active ? (
-                  <Button variant="ghost" onClick={search.clear}>
-                    清空搜索
-                  </Button>
-                ) : (
-                  <Button
-                    className="launch-empty"
-                    variant="ghost"
-                    onClick={onAdd}
-                    disabled={!writable}
-                  >
-                    <Plus data-icon="inline-start" />
-                    新建书签
-                  </Button>
-                )}
-              </Empty>
-            )}
-          </TabsContent>
+          <div className="launch-exit" aria-hidden="true" inert ref={exit} />
+          {panel}
           {pages > 1 && <Pages page={page} pages={pages} onPage={showPage} />}
         </div>
         <FolderDock
@@ -361,7 +369,8 @@ export function Launcher({
           sort={settings.sort}
           onSort={onSort}
           active={active}
-          onFolderChange={onFolderChange}
+          onFolderChange={switchFolder}
+          onReselect={cancelPending}
           filtering={search.active}
           width={width}
         />

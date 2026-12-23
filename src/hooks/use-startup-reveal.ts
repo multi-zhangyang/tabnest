@@ -2,40 +2,36 @@ import { useLayoutEffect } from "react"
 
 export function useStartupReveal(ready: boolean) {
   useLayoutEffect(() => {
-    if (!ready || document.documentElement.dataset.startup !== "pending") return
-    let current = true,
-      frame = 0,
-      fontReady = false
-    const reveal = () => {
-      if (
-        !current ||
-        !fontReady ||
-        !document.querySelector(
-          ".launcher, [data-slot=empty], [data-startup-error]"
-        )
-      )
-        return
-      frame = requestAnimationFrame(() => {
-        if (current) document.documentElement.dataset.startup = "ready"
+    const root = document.documentElement
+    if (!ready || root.dataset.startup !== "pending") return
+    // Let the first grid and its local icons paint together. Fonts and icons
+    // share one deadline so a slow site never holds up the whole new tab.
+    const deadline = performance.now() + 120
+    let fontReady = false
+    void document.fonts
+      .load('14px "Geist Variable"')
+      .catch(() => {})
+      .then(() => {
+        fontReady = true
       })
-      observer.disconnect()
+    let frame = requestAnimationFrame(reveal)
+    function reveal(now: number) {
+      if (root.dataset.startup !== "pending") return
+      if (
+        now < deadline &&
+        (!fontReady ||
+          document.querySelector(".launcher-links [data-icon-pending]") ||
+          [
+            ...document.querySelectorAll<HTMLImageElement>(
+              ".launcher-links .site-icon img"
+            ),
+          ].some((img) => !img.complete))
+      ) {
+        frame = requestAnimationFrame(reveal)
+        return
+      }
+      root.dataset.startup = "ready"
     }
-    const observer = new MutationObserver(reveal)
-    observer.observe(document.getElementById("root")!, {
-      childList: true,
-      subtree: true,
-    })
-    void Promise.race([
-      document.fonts.load('14px "Geist Variable"').catch(() => {}),
-      new Promise((resolve) => setTimeout(resolve, 120)),
-    ]).then(() => {
-      fontReady = true
-      reveal()
-    })
-    return () => {
-      current = false
-      observer.disconnect()
-      cancelAnimationFrame(frame)
-    }
+    return () => cancelAnimationFrame(frame)
   }, [ready])
 }

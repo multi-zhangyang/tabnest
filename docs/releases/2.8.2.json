@@ -1,0 +1,16 @@
+{
+  "buildId": "090afa1d717c7414fab7975b7217fa4e9566e0357fd0c31c1f6f3e29137f05f1",
+  "version": "2.8.2",
+  "files": 94,
+  "archiveBytes": 1003332,
+  "initialJsGzipBytes": 175540,
+  "initialJsAssets": [
+    "theme-init.js",
+    "assets/index-CYAYTDEo.js",
+    "assets/dialog-1PWRyU03.js",
+    "assets/recent-BL9ggWXd.js",
+    "assets/bookmarks-Dbgu3CQC.js"
+  ],
+  "sha256": "67093d393c470c718a6cb2e126901b157a700b7ebbb59d42acf446ae77d73eb1",
+  "archive": "TabNest-v2.8.2.zip"
+}

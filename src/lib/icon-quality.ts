@@ -47,7 +47,7 @@ export function nativeIcon(url: string) {
   return src.href
 }
 
-type IconSource = { src: string; pixels: number; color?: string }
+export type IconSource = { src: string; pixels: number; color?: string }
 function loadImage(
   src: string,
   signal: AbortSignal
@@ -128,14 +128,46 @@ async function readNative(
   }
 }
 
+// Keep a short-lived per-tab result, including missing icons. Returning to a
+// folder should not decode and sample every Chrome favicon all over again.
+const nativeCache = new Map<
+  string,
+  { icon: IconSource | null; expires: number }
+>()
+
+// undefined = lookup pending, null = all permitted sources were exhausted.
+export function initialIcon(url: string, online: boolean) {
+  const hit = nativeCache.get(url)
+  if (hit && hit.expires > performance.now())
+    return hit.icon ?? (online ? undefined : null)
+  if (!globalThis.chrome?.runtime?.id && !online) return null
+  return undefined
+}
+
+async function cachedNative(url: string, signal: AbortSignal) {
+  const local = nativeIcon(url)
+  if (!local) return
+  const hit = nativeCache.get(url)
+  if (hit && hit.expires > performance.now()) return hit.icon ?? undefined
+  const icon = await readNative(local, signal)
+  if (!signal.aborted) {
+    if (nativeCache.size >= 256)
+      nativeCache.delete(nativeCache.keys().next().value!)
+    nativeCache.set(url, {
+      icon: icon ?? null,
+      expires: performance.now() + (icon ? 300000 : 10000),
+    })
+  }
+  return icon
+}
+
 export async function resolveIcon(
   url: string,
   online: boolean,
   signal: AbortSignal,
   onIcon: (icon: IconSource) => void
 ) {
-  const local = nativeIcon(url)
-  let best = local ? await readNative(local, signal) : undefined
+  let best = await cachedNative(url, signal)
   if (signal.aborted) return
   if (best) onIcon(best)
   if (!online || (best && best.pixels >= 96)) return

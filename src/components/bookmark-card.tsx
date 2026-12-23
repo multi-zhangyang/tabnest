@@ -1,4 +1,4 @@
-import { memo, useState } from "react"
+import { memo, useRef, useState } from "react"
 import type { MouseEvent } from "react"
 import {
   ArrowDown,
@@ -89,7 +89,9 @@ export const BookmarkCard = memo(function BookmarkCard({
   const navigableUrl = safeUrl(item.url)
   const brand = brandOf(item.url)
   const management = useBookmarkManagement()
+  const trigger = useRef<HTMLAnchorElement>(null)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [menuMounted, setMenuMounted] = useState(false)
   const pinned = settings.pinnedUrls.includes(item.url)
   function activate(event: MouseEvent<HTMLAnchorElement>) {
     if (event.button !== 0) return
@@ -109,14 +111,20 @@ export const BookmarkCard = memo(function BookmarkCard({
       }
       data-drop={management?.drop === item.id || undefined}
     >
-      <ContextMenu onOpenChange={() => setPreviewOpen(false)}>
+      <ContextMenu
+        onOpenChange={(open) => {
+          if (open) setMenuMounted(true)
+          setPreviewOpen(false)
+        }}
+      >
         <HoverCard
           open={previewOpen}
           onOpenChange={(open) => {
             // Delayed hover/focus must not put a preview above an active action.
             if (
               !open ||
-              (!management?.active &&
+              (trigger.current?.matches(":hover, :focus-visible") &&
+                !management?.active &&
                 !management?.drop &&
                 !document.querySelector(
                   '[role="menu"], [role="dialog"], [role="alertdialog"]'
@@ -130,6 +138,7 @@ export const BookmarkCard = memo(function BookmarkCard({
           <ContextMenuTrigger asChild>
             <HoverCardTrigger asChild>
               <a
+                ref={trigger}
                 href={navigableUrl}
                 role={navigableUrl ? undefined : "button"}
                 onKeyDown={(event) => {
@@ -154,7 +163,7 @@ export const BookmarkCard = memo(function BookmarkCard({
                 data-tone={brand.tone}
                 data-pinned={pinned || undefined}
                 onBlur={() => setPreviewOpen(false)}
-                className="bookmark-card shortcut"
+                className="bookmark-card shortcut shortcut-face"
                 draggable={!item.readOnly}
                 onDragStart={(event) => {
                   setPreviewOpen(false)
@@ -208,6 +217,7 @@ export const BookmarkCard = memo(function BookmarkCard({
             </HoverCardTrigger>
           </ContextMenuTrigger>
           <HoverCardContent
+            onFocusOutside={() => setPreviewOpen(false)}
             side="top"
             className="shortcut-tooltip w-fit max-w-64"
           >
@@ -230,81 +240,83 @@ export const BookmarkCard = memo(function BookmarkCard({
             </div>
           </HoverCardContent>
         </HoverCard>
-        <ContextMenuContent collisionPadding={12} className="w-48">
-          <ContextMenuGroup>
-            <ContextMenuItem
-              disabled={!navigableUrl}
-              onSelect={() => actions.open(item, "foreground")}
-            >
-              <ExternalLink />
-              在新标签页打开
-            </ContextMenuItem>
-            <ContextMenuItem
-              disabled={!navigableUrl}
-              onSelect={() => actions.togglePin(item)}
-            >
-              {pinned ? <PinOff /> : <Pin />}
-              {pinned ? "取消首页固定" : "固定到首页"}
-            </ContextMenuItem>
-            <ContextMenuItem
-              disabled={item.readOnly}
-              onSelect={() => actions.edit(item)}
-            >
-              <Pencil />
-              编辑书签
-            </ContextMenuItem>
-            <ContextMenuItem
-              disabled={item.readOnly || management?.active}
-              onSelect={() => management?.moveOne(item)}
-            >
-              <FolderInput />
-              移动到文件夹
-            </ContextMenuItem>
-            <ContextMenuItem
-              disabled={item.readOnly}
-              onSelect={() => management?.toggle(item)}
-            >
-              <ListChecks />
-              {management?.active
-                ? management.selectedIds.has(item.id)
-                  ? "取消选择"
-                  : "选择书签"
-                : "多选"}
-            </ContextMenuItem>
-            <ContextMenuItem onSelect={() => actions.copy(item.url)}>
-              <Copy />
-              复制网址
-            </ContextMenuItem>
-          </ContextMenuGroup>
-          <ContextMenuSeparator />
-          <ContextMenuGroup>
-            <ContextMenuItem
-              disabled={item.readOnly}
-              onSelect={() => actions.move(item, -1)}
-            >
-              <ArrowUp />
-              上移
-            </ContextMenuItem>
-            <ContextMenuItem
-              disabled={item.readOnly}
-              onSelect={() => actions.move(item, 1)}
-            >
-              <ArrowDown />
-              下移
-            </ContextMenuItem>
-          </ContextMenuGroup>
-          <ContextMenuSeparator />
-          <ContextMenuGroup>
-            <ContextMenuItem
-              disabled={item.readOnly}
-              variant="destructive"
-              onSelect={() => actions.remove(item)}
-            >
-              <Trash2 />
-              删除书签
-            </ContextMenuItem>
-          </ContextMenuGroup>
-        </ContextMenuContent>
+        {menuMounted && (
+          <ContextMenuContent collisionPadding={12} className="w-48">
+            <ContextMenuGroup>
+              <ContextMenuItem
+                disabled={!navigableUrl}
+                onSelect={() => actions.open(item, "foreground")}
+              >
+                <ExternalLink />
+                在新标签页打开
+              </ContextMenuItem>
+              <ContextMenuItem
+                disabled={!navigableUrl}
+                onSelect={() => actions.togglePin(item)}
+              >
+                {pinned ? <PinOff /> : <Pin />}
+                {pinned ? "取消首页固定" : "固定到首页"}
+              </ContextMenuItem>
+              <ContextMenuItem
+                disabled={item.readOnly}
+                onSelect={() => actions.edit(item)}
+              >
+                <Pencil />
+                编辑书签
+              </ContextMenuItem>
+              <ContextMenuItem
+                disabled={item.readOnly || management?.active}
+                onSelect={() => management?.moveOne(item)}
+              >
+                <FolderInput />
+                移动到文件夹
+              </ContextMenuItem>
+              <ContextMenuItem
+                disabled={item.readOnly}
+                onSelect={() => management?.toggle(item)}
+              >
+                <ListChecks />
+                {management?.active
+                  ? management.selectedIds.has(item.id)
+                    ? "取消选择"
+                    : "选择书签"
+                  : "多选"}
+              </ContextMenuItem>
+              <ContextMenuItem onSelect={() => actions.copy(item.url)}>
+                <Copy />
+                复制网址
+              </ContextMenuItem>
+            </ContextMenuGroup>
+            <ContextMenuSeparator />
+            <ContextMenuGroup>
+              <ContextMenuItem
+                disabled={item.readOnly}
+                onSelect={() => actions.move(item, -1)}
+              >
+                <ArrowUp />
+                上移
+              </ContextMenuItem>
+              <ContextMenuItem
+                disabled={item.readOnly}
+                onSelect={() => actions.move(item, 1)}
+              >
+                <ArrowDown />
+                下移
+              </ContextMenuItem>
+            </ContextMenuGroup>
+            <ContextMenuSeparator />
+            <ContextMenuGroup>
+              <ContextMenuItem
+                disabled={item.readOnly}
+                variant="destructive"
+                onSelect={() => actions.remove(item)}
+              >
+                <Trash2 />
+                删除书签
+              </ContextMenuItem>
+            </ContextMenuGroup>
+          </ContextMenuContent>
+        )}
       </ContextMenu>
       <BookmarkCheckbox item={item} />
     </div>

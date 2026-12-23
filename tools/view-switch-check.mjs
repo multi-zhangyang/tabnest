@@ -36,6 +36,19 @@ try {
   const still = await dockSample()
   await page.hover(folder)
   await page.waitForSelector(".dock-tooltip")
+  assert.ok(
+    await page.$eval(".dock-tooltip", (tip) => {
+      const bounds = tip.getBoundingClientRect()
+      return (
+        tip.textContent.includes("书签栏 / AI-Space") &&
+        tip.textContent.includes("5 项") &&
+        bounds.top >
+          document.querySelector(".folder-dock").getBoundingClientRect()
+            .bottom &&
+        bounds.bottom <= innerHeight
+      )
+    })
+  )
   const raised = await dockSample()
   assert.ok(raised[2].size > raised[1].size && raised[1].size > still[1].size)
   assert.deepEqual(
@@ -60,6 +73,9 @@ try {
     initial[1]
   )
   await page.click(".launcher-tabs .dock-target:nth-child(2) [role=tab]")
+  await page.waitForSelector(
+    '[data-folder-id="demo-常用"][aria-selected="true"]'
+  )
   await page.waitForSelector('[data-bookmark-id="b1"]')
   assert.equal((await ids()).length, 5)
   await page.focus('.launcher-tabs [aria-selected="true"]')
@@ -73,6 +89,139 @@ try {
   await page.reload({ waitUntil: "networkidle0" })
   assert.equal(await active(), "AI-Space")
   checks.push("icon-and-folder-keyboard-navigation")
+
+  const measureSwitch = async (id) => {
+    const frames = await page.evaluate(async (id) => {
+      const root = document.querySelector(".launch-stage")
+      const list = document.querySelector(".launcher-tabs")
+      const button = [...list.querySelectorAll('[role="tab"]')].find(
+        (el) => el.dataset.folderId === id
+      )
+      const before = list
+        .querySelector('[aria-selected="true"]')
+        .getBoundingClientRect().x
+      const target = button.getBoundingClientRect().x
+      const samples = []
+      const layer = root.querySelector(".launch-exit")
+      const start = performance.now()
+      button.focus()
+      do {
+        await new Promise(requestAnimationFrame)
+        const mark = getComputedStyle(list, "::before")
+        const entering = getComputedStyle(root.querySelector(".launch-panel"))
+        const leaving = getComputedStyle(layer)
+        const matrix = new DOMMatrix(mark.transform)
+        const first = root.querySelector(".shortcut")
+        const box = first.getBoundingClientRect()
+        const hit = document.elementFromPoint(
+          box.x + box.width / 2,
+          box.y + box.height / 2
+        )
+        samples.push({
+          time: performance.now() - start,
+          x: matrix.m41 + list.getBoundingClientRect().left,
+          width: matrix.m11 * parseFloat(mark.width),
+          oldX: new DOMMatrix(leaving.transform).m41,
+          newX: new DOMMatrix(entering.transform).m41,
+          oldAlpha: Number(leaving.opacity),
+          newAlpha: Number(entering.opacity),
+          fixed: Math.abs(button.getBoundingClientRect().x - target) < 0.2,
+          views: root.querySelectorAll(".launch-panel").length,
+          clickable: first.contains(hit),
+        })
+      } while (performance.now() - start < 520)
+      return { before, target, width: button.offsetWidth, samples }
+    }, id)
+    assert.ok(frames.samples.every((f) => f.fixed && f.views === 1))
+    {
+      const { before, target } = frames
+      assert.ok(
+        frames.samples.some(
+          (f) =>
+            f.x > Math.min(before, target) + 1 &&
+            f.x < Math.max(before, target) - 1
+        )
+      )
+      const last = frames.samples.at(-1)
+      assert.ok(
+        Math.abs(last.x - target) < 1 && Math.abs(last.width - frames.width) < 1
+      )
+    }
+    {
+      const sign = Math.sign(frames.target - frames.before)
+      assert.ok(await page.$(".launch-exit:empty"))
+      assert.ok(
+        frames.samples.some(
+          (f) =>
+            f.clickable &&
+            f.newX * sign > 1 &&
+            f.oldX * sign < -1 &&
+            f.newAlpha > 0 &&
+            f.oldAlpha > 0
+        )
+      )
+      assert.ok(
+        frames.samples.every((f) => f.newAlpha + f.oldAlpha > 0.55),
+        "grid flashed blank"
+      )
+    }
+  }
+  await measureSwitch("demo-生活")
+  await measureSwitch("demo-AI-Space")
+  checks.push("bidirectional-folder-transition-with-moving-selection")
+  await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll(".launcher-tabs [role=tab]")]
+    for (const i of [1, 3, 0, 5, 4, 2]) buttons[i].focus()
+  })
+  await new Promise((r) => setTimeout(r, 450))
+  assert.equal(await active(), "AI-Space")
+  assert.ok(await page.$('[data-bookmark-id="a1"]'))
+  assert.ok(await page.$('[data-folder-id="demo-AI-Space"]:focus'))
+  const liveSwitches = await page.evaluate(async () => {
+    const buttons = [...document.querySelectorAll(".launcher-tabs [role=tab]")]
+    const selected = []
+    for (const i of [1, 3, 4, 2]) {
+      buttons[i].focus()
+      await new Promise((r) => setTimeout(r, 75))
+      selected.push(
+        document.querySelector('.launcher-tabs [aria-selected="true"]').dataset
+          .folderId
+      )
+    }
+    return selected
+  })
+  assert.deepEqual(liveSwitches, [
+    "demo-常用",
+    "demo-开发工具",
+    "demo-云厂商",
+    "demo-AI-Space",
+  ])
+  await new Promise((r) => setTimeout(r, 420))
+  checks.push("rapid-navigation-keeps-last-selection")
+  await page.emulateMediaFeatures([
+    { name: "prefers-reduced-motion", value: "reduce" },
+  ])
+  await page.focus('[data-folder-id="demo-常用"]')
+  await page.waitForSelector(
+    '[data-folder-id="demo-常用"][aria-selected="true"]'
+  )
+  assert.equal(
+    await page.evaluate(() =>
+      document
+        .getAnimations()
+        .some(
+          (animation) =>
+            animation.effect?.target.matches(".launch-panel, .launch-exit") ||
+            (animation.effect?.pseudoElement === "::before" &&
+              animation.transitionProperty === "transform")
+        )
+    ),
+    false
+  )
+  await page.focus('[data-folder-id="demo-AI-Space"]')
+  await page.waitForSelector('[data-bookmark-id="a1"]')
+  await page.emulateMediaFeatures([])
+  checks.push("static-selection-with-reduced-motion")
 
   const menu = async (id, title) => {
     await page.click('[data-bookmark-id="' + id + '"]', { button: "right" })
@@ -101,6 +250,9 @@ try {
   await click("更多文件夹")
   await page.locator('[aria-label="查找文件夹"]').fill("开发")
   await page.locator('[cmdk-item][data-value="demo-开发工具"]').click()
+  await page.waitForSelector(
+    '[data-folder-id="demo-开发工具"][aria-selected="true"]'
+  )
   await page.waitForSelector('[data-bookmark-id="d1"]')
   assert.equal(await active(), "开发工具")
   checks.push("narrow-folder-picker")
@@ -154,6 +306,52 @@ try {
   await page.waitForSelector('[data-value="bookmark:b3"]')
   await page.keyboard.press("Escape")
   checks.push("single-view-and-global-pinyin-search")
+  await page.click('[data-folder-id="demo-常用"]')
+  await page.waitForSelector(
+    '[data-folder-id="demo-常用"][aria-selected="true"]'
+  )
+  assert.equal((await ids()).length, 5)
+  checks.push("folder-selection-after-search")
+  await page.evaluate(() => {
+    const folders = Array.from({ length: 16 }, (_, n) => ({
+      id: "long" + n,
+      title: n % 3 ? "项目开发资料".repeat(16) + n : "常用",
+      path: "工作 / " + n,
+    }))
+    localStorage.setItem(
+      "tabnest:demo-bookmarks:v2",
+      JSON.stringify({
+        folders,
+        groups: folders.map((folder) => ({
+          id: folder.id,
+          name: folder.path,
+          items: [],
+        })),
+      })
+    )
+  })
+  await page.reload({ waitUntil: "networkidle0" })
+  for (const width of [320, 390, 720, 910, 1440]) {
+    await page.setViewport({ width, height: 740 })
+    await page.evaluate(
+      () =>
+        new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(r))
+        )
+    )
+    assert.ok(
+      await page.$eval(".folder-dock", (dock) => {
+        const labels = [...dock.querySelectorAll(".truncate")]
+        return (
+          dock.scrollWidth <= dock.clientWidth + 1 &&
+          labels.every((el) => el.clientWidth >= 24) &&
+          labels[0].scrollWidth === labels[0].clientWidth
+        )
+      }),
+      "Visible dock names at " + width
+    )
+  }
+  checks.push("long-folder-labels-preserve-short-labels")
   assert.deepEqual(errors, [])
   await writeFile(
     "artifacts/view-switch-check.json",

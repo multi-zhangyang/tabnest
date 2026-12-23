@@ -55,6 +55,11 @@ try {
       })
     await chrome.bookmarks.create({
       parentId: "1",
+      url: "https://github.com/",
+      title: "GitHub",
+    })
+    await chrome.bookmarks.create({
+      parentId: "1",
       url: "https://missing.invalid/",
       title: "未知站点",
     })
@@ -64,6 +69,32 @@ try {
   })
   await page.waitForSelector('.adaptive-icon[data-source-pixels="32"] img', {
     timeout: 6000,
+  })
+  // Inspect every frame, including the first render before startup reveal.
+  await page.evaluateOnNewDocument(() => {
+    window.__iconFrames = []
+    const sample = () => {
+      const shortcuts = [
+        ...document.querySelectorAll(".launcher-links .shortcut"),
+      ].filter(
+        (el) =>
+          el.textContent.includes("Sample") || el.textContent.includes("GitHub")
+      )
+      if (shortcuts.length === 3) {
+        window.__iconFrames.push({
+          ready: document.documentElement.dataset.startup === "ready",
+          time: performance.now(),
+          letters: shortcuts.filter((link) =>
+            link.querySelector('[data-slot="avatar-fallback"]')
+          ).length,
+          loaded: shortcuts.filter(
+            (link) => link.querySelector("img")?.naturalWidth > 0
+          ).length,
+        })
+      }
+      if (window.__iconFrames.length < 100) requestAnimationFrame(sample)
+    }
+    requestAnimationFrame(sample)
   })
   const checks = []
   for (const ratio of [1, 1.25, 2]) {
@@ -96,8 +127,48 @@ try {
     )
     assert.equal(await page.title(), "新标签页")
     assert.ok(await page.$('link[rel="icon"][sizes="any"]'))
-    checks.push({ ratio, samples })
+    const frames = await page.evaluate(() => window.__iconFrames)
+    assert.ok(frames.some((f) => f.ready && f.loaded === 3))
+    assert.ok(
+      frames.every((f) => f.letters === 0),
+      "A real favicon briefly rendered as a letter"
+    )
+    checks.push({
+      ratio,
+      samples,
+      firstVisibleImages: frames.find((f) => f.ready).loaded,
+      fallbackFrames: frames.filter((f) => f.letters).length,
+    })
   }
+  // One delayed local icon must neither block the launcher nor flash a letter.
+  await page.evaluateOnNewDocument(() => {
+    window.Image = class extends Image {
+      get src() {
+        return super.src
+      }
+      set src(value) {
+        if (value.includes("_favicon") && value.includes("sample-16")) {
+          setTimeout(() => {
+            super.src = value
+          }, 450)
+        } else super.src = value
+      }
+    }
+  })
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await page.waitForFunction(() =>
+    window.__iconFrames.some((f) => f.ready && f.loaded === 3)
+  )
+  const frames = await page.evaluate(() => window.__iconFrames)
+  assert.ok(
+    frames.some((f) => f.ready && f.loaded === 2),
+    "Slow icon held up the launcher"
+  )
+  assert.ok(
+    frames.every((f) => f.letters === 0),
+    "Slow icon briefly turned into a letter"
+  )
+  checks.push({ delayedNativeIconMs: 450, fallbackFrames: 0 })
   assert.equal(
     requests.length,
     visited,

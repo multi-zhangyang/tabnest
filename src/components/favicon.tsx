@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from "react"
 import type { CSSProperties } from "react"
-import { nativeIcon, resolveIcon } from "@/lib/icon-quality"
+import {
+  initialIcon,
+  nativeIcon,
+  resolveIcon,
+  type IconSource,
+} from "@/lib/icon-quality"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { brandOf } from "@/lib/brands"
 import { domainOf } from "@/lib/bookmarks"
@@ -71,16 +76,26 @@ function SiteIcon({
   }, [url, online, artwork, brand.artwork, brand.icon])
   const [tier, setTier] = useState(0)
   const [loaded, setLoaded] = useState(false)
+  const localArt = artwork && tier === 0 ? brand.artwork : undefined
   useEffect(() => {
-    if (loaded || tier >= sources.length) return
+    if (localArt || loaded || tier >= sources.length) return
     const timer = setTimeout(() => setTier((current) => current + 1), 3500)
     return () => clearTimeout(timer)
-  }, [loaded, tier, sources.length])
+  }, [localArt, loaded, tier, sources.length])
+  if (localArt)
+    return (
+      <span className={cn("site-icon", className)} data-artwork="true">
+        <img
+          className="size-full"
+          src={localArt}
+          data-slot="avatar-image"
+          alt=""
+          onError={() => setTier(1)}
+        />
+      </span>
+    )
   return (
-    <Avatar
-      data-artwork={(artwork && !!brand.icon && tier === 0) || undefined}
-      className={cn("site-icon", className)}
-    >
+    <Avatar className={cn("site-icon", className)}>
       {sources[tier] && (
         <AvatarImage
           key={sources[tier]}
@@ -93,9 +108,11 @@ function SiteIcon({
           }}
         />
       )}
-      <AvatarFallback>
-        {(label || domainOf(url)).trim().slice(0, 1).toUpperCase()}
-      </AvatarFallback>
+      {!sources[tier] && (
+        <AvatarFallback>
+          {(label || domainOf(url)).trim().slice(0, 1).toUpperCase()}
+        </AvatarFallback>
+      )}
     </Avatar>
   )
 }
@@ -109,14 +126,18 @@ function AdaptiveIcon({
   label?: string
   online: boolean
 }) {
-  const [icon, setIcon] = useState<{
-    src: string
-    pixels: number
-    color?: string
-  }>()
+  const [icon, setIcon] = useState<IconSource | null | undefined>(() =>
+    initialIcon(url, online)
+  )
   useEffect(() => {
     const controller = new AbortController()
-    void resolveIcon(url, online, controller.signal, setIcon).catch(() => {})
+    const { signal } = controller
+    const done = () => {
+      if (!signal.aborted) setIcon((previous) => previous ?? null)
+    }
+    void resolveIcon(url, online, signal, (source) => {
+      if (!signal.aborted) setIcon(source)
+    }).then(done, done)
     return () => controller.abort()
   }, [url, online])
   const style = {
@@ -124,18 +145,31 @@ function AdaptiveIcon({
     "--source-pixels": icon?.pixels,
   } as CSSProperties
   return (
-    <Avatar
-      className="site-icon adaptive-icon"
+    <span
+      className="site-icon adaptive-icon relative"
       style={style}
+      data-icon-pending={icon === undefined || undefined}
       data-source-pixels={icon?.pixels}
       data-small={(icon && icon.pixels <= 20) || undefined}
     >
-      {icon && (
-        <AvatarImage src={icon.src} alt="" referrerPolicy="no-referrer" />
+      {icon ? (
+        <img
+          src={icon.src}
+          alt=""
+          data-slot="avatar-image"
+          referrerPolicy="no-referrer"
+          onError={() => setIcon(null)}
+        />
+      ) : (
+        icon === null && (
+          <span
+            className="grid size-full place-items-center"
+            data-slot="avatar-fallback"
+          >
+            {Array.from((label || domainOf(url)).trim())[0]?.toUpperCase()}
+          </span>
+        )
       )}
-      <AvatarFallback>
-        {Array.from((label || domainOf(url)).trim())[0]?.toUpperCase()}
-      </AvatarFallback>
-    </Avatar>
+    </span>
   )
 }

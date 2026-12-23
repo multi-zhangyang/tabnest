@@ -1,6 +1,25 @@
-import { useId, useMemo, useRef } from "react"
-import type { PointerEvent } from "react"
+import { useLayoutEffect, useMemo, useRef } from "react"
 import {
+  Aperture,
+  Bookmark,
+  BookOpen,
+  BriefcaseBusiness,
+  Cloud,
+  CodeXml,
+  Coffee,
+  Compass,
+  Folder,
+  GraduationCap,
+  Heart,
+  LayoutGrid,
+  Mail,
+  Music2,
+  PenTool,
+  Play,
+  ShoppingBag,
+  Sparkles,
+  Star,
+  Wrench,
   Copy,
   ExternalLink,
   FolderInput,
@@ -33,87 +52,72 @@ import {
 import { FolderPicker } from "./folder-picker"
 import type { BookmarkFolder, BookmarkGroup, SortKey } from "@/lib/types"
 
-function FolderArt({ color }: { color: number }) {
-  const id = useId()
-  return (
-    <svg
-      className="dock-art folder-art"
-      data-color={color}
-      aria-hidden="true"
-      viewBox="0 0 56 46"
-    >
-      <defs>
-        <linearGradient id={id + "back"} x1="0" y1="0" x2="0" y2="1">
-          <stop stopColor="hsl(var(--tint) 88% 63%)" />
-          <stop offset="1" stopColor="hsl(var(--tint) 76% 39%)" />
-        </linearGradient>
-        <linearGradient id={id + "front"} x1="0" y1="0" x2=".21" y2="1">
-          <stop stopColor="hsl(var(--tint) 94% 81%)" />
-          <stop offset=".42" stopColor="hsl(var(--tint) 91% 73%)" />
-          <stop offset="1" stopColor="hsl(var(--tint) 82% 59%)" />
-        </linearGradient>
-        <linearGradient id={id + "edge"} x2="0" y2="1">
-          <stop stopColor="white" stopOpacity=".8" />
-          <stop offset=".48" stopColor="white" stopOpacity=".16" />
-          <stop offset="1" stopColor="#18233a" stopOpacity=".12" />
-        </linearGradient>
-      </defs>
-      <path
-        fill={`url(#${id}back)`}
-        d="M2 9Q2 2 9 2H19C24 2 24 7 29 7H48Q54 7 54 13V36Q54 43 47 43H9Q2 43 2 36Z"
-      />
-      <path
-        fill="#fff"
-        fillOpacity=".56"
-        d="M5 14Q5 10 9 10H44Q48 10 48 14V26H5Z"
-      />
-      <rect fill="#fafcff" x="7" y="12" width="44" height="19" rx="3" />
-      <path
-        fill={`url(#${id}front)`}
-        stroke={`url(#${id}edge)`}
-        strokeWidth=".9"
-        d="M1 20Q.7 14.5 6.4 14.5H49.6Q55.3 14.5 55 20L53.8 37.6Q53.4 44 47 44H9Q2.6 44 2.2 37.6Z"
-      />
-    </svg>
-  )
+// A name can suggest a symbol, but the real folder name always stays visible.
+const symbols = [
+  [/\bai\b|人工智能|大模型|智能体|chatgpt|生成式/i, Sparkles],
+  [/常用|最爱|收藏|favorite|frequent|starred/i, Star],
+  [/文档|手册|阅读|书籍|图书|读书|docs?|books?|reading/i, BookOpen],
+  [
+    /开发|代码|编程|前端|后端|程序|github|dev(elopment)?\b|coding|code/i,
+    CodeXml,
+  ],
+  [/设计|创意|design|ui\/ux/i, PenTool],
+  [/灵感|摄影|图片|素材|inspir|photo|image/i, Aperture],
+  [/办公|工作|项目|workspace|work|office|project/i, BriefcaseBusiness],
+  [/云|网盘|服务器|部署|cloud|hosting|server/i, Cloud],
+  [/学习|教育|课程|学校|study|learn|course/i, GraduationCap],
+  [/视频|电影|影视|番剧|video|movie/i, Play],
+  [/音乐|播客|music|podcast/i, Music2],
+  [/生活|日常|休闲|life|daily/i, Coffee],
+  [/工具|实用|tool|util/i, Wrench],
+  [/邮件|邮箱|mail/i, Mail],
+  [/购物|电商|shop/i, ShoppingBag],
+  [/旅行|旅游|探索|travel|explore/i, Compass],
+  [/喜欢|爱好|likes?|hobby/i, Heart],
+] as const
+
+function DockSymbol({ folder }: { folder?: BookmarkFolder }) {
+  const Symbol = !folder
+    ? LayoutGrid
+    : folder.root
+      ? Bookmark
+      : (symbols.find(([pattern]) => pattern.test(folder.title))?.[1] ?? Folder)
+  return <Symbol className="dock-art" strokeWidth={1.8} aria-hidden="true" />
 }
 
-// Keep pointer targets fixed. Only the artwork follows the pointer, including its neighbours.
-function useDockMotion() {
-  const nav = useRef<HTMLElement>(null)
-  const frame = useRef(0)
-  function move(event: PointerEvent<HTMLElement>) {
-    if (
-      event.pointerType !== "mouse" ||
-      matchMedia("(prefers-reduced-motion: reduce)").matches
-    )
-      return
-    const x = event.clientX
-    cancelAnimationFrame(frame.current)
-    frame.current = requestAnimationFrame(() => {
-      const buttons = [...(nav.current?.querySelectorAll("button") || [])]
-      const proximity = buttons.map((button) => {
-        const { left, width } = button.getBoundingClientRect()
-        const distance = Math.min(1, Math.abs(x - left - width / 2) / 137)
-        return (1 + Math.cos(Math.PI * distance)) / 2
-      })
-      buttons.forEach((button, i) =>
-        button.style.setProperty("--near", proximity[i].toFixed(3))
-      )
-    })
+// Only measure on layout or membership changes. The compositor can
+// retarget an in-flight transform without recalculating the grid each frame.
+function useDockIndicator(selected: string, visibleIds: string) {
+  const list = useRef<HTMLDivElement>(null)
+  const positions = useRef(new Map<string, string>())
+  function move(id: string) {
+    const transform = positions.current.get(id)
+    if (transform) list.current?.style.setProperty("--marker", transform)
   }
-  function clear() {
-    cancelAnimationFrame(frame.current)
-    nav.current
-      ?.querySelectorAll("button")
-      .forEach((button) => button.style.removeProperty("--near"))
-  }
-  return {
-    ref: nav,
-    onPointerMove: move,
-    onPointerLeave: clear,
-    onPointerCancel: clear,
-  }
+  useLayoutEffect(() => {
+    const rail = list.current!
+    function measure() {
+      const left = rail.getBoundingClientRect().left
+      const targets = rail.querySelectorAll<HTMLElement>("[data-folder-id]")
+      positions.current.clear()
+      for (const node of targets) {
+        const { x, width } = node.getBoundingClientRect()
+        positions.current.set(
+          node.dataset.folderId!,
+          `translate3d(${x - left}px,0,0) scaleX(${width / 100})`
+        )
+      }
+      const active = rail.querySelector<HTMLElement>('[aria-selected="true"]')
+      move(active?.dataset.folderId ?? "")
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(rail)
+    for (const tab of rail.children) observer.observe(tab)
+    return () => observer.disconnect()
+  }, [visibleIds])
+  useLayoutEffect(() => move(selected), [selected])
+  return { list, move }
 }
 
 export function FolderDock({
@@ -122,6 +126,7 @@ export function FolderDock({
   active,
   width,
   onFolderChange,
+  onReselect,
   library,
   filtering,
   sort,
@@ -132,12 +137,12 @@ export function FolderDock({
   active?: BookmarkFolder
   width: number
   onFolderChange: (id: string) => void
+  onReselect: () => void
   library: LibraryActions
   filtering: boolean
   sort: SortKey
   onSort: (value: SortKey) => void
 }) {
-  const motion = useDockMotion()
   const management = useBookmarkManagement()
   const index = useMemo(
     () => createLibraryIndex(folders, groups),
@@ -154,16 +159,27 @@ export function FolderDock({
       ),
     [folders, index, active]
   )
-  const limit = Math.min(9, Math.max(1, Math.floor((width - 127) / 82)))
+  const limit = Math.min(9, Math.max(1, Math.floor((width - 136) / 102)))
   const visible = available.slice(0, limit)
   if (active && !visible.includes(active)) visible[visible.length - 1] = active
+  const { list, move } = useDockIndicator(
+    filtering ? "" : (active?.id ?? ""),
+    JSON.stringify(visible.map((folder) => folder.id))
+  )
   const dragTarget = management?.drop
   return (
-    <nav className="folder-dock" aria-label="书签导航" {...motion}>
+    <nav className="folder-dock" aria-label="书签导航">
       <TabsList
+        ref={list}
         variant="line"
         className="launcher-tabs"
         aria-label="首页文件夹"
+        onFocusCapture={(event) => {
+          if (event.target.dataset.folderId !== undefined)
+            move(event.target.dataset.folderId)
+          if (event.target.getAttribute("aria-selected") === "true")
+            onReselect()
+        }}
       >
         <ContextMenu>
           <ContextMenuTrigger className="dock-target">
@@ -172,15 +188,10 @@ export function FolderDock({
               data-folder-id=""
               onClick={filtering ? () => onFolderChange("") : undefined}
             >
-              <span className="dock-symbol" aria-hidden="true">
-                <span className="dock-art all-apps">
-                  <i />
-                  <i />
-                  <i />
-                  <i />
-                </span>
+              <span className="dock-item">
+                <DockSymbol />
+                <span className="truncate">全部</span>
               </span>
-              <span>全部</span>
             </TabsTrigger>
           </ContextMenuTrigger>
           <ContextMenuContent collisionPadding={12}>
@@ -232,21 +243,23 @@ export function FolderDock({
                     )
                   }
                 >
-                  <Tooltip delayDuration={420} disableHoverableContent>
+                  <Tooltip delayDuration={560} disableHoverableContent>
                     <TooltipTrigger asChild>
                       <span className="dock-item">
-                        <span className="dock-symbol">
-                          <FolderArt color={available.indexOf(folder) % 6} />
-                        </span>
+                        <DockSymbol folder={folder} />
                         <span className="truncate">{folder.title}</span>
                       </span>
                     </TooltipTrigger>
                     <TooltipContent
                       className="dock-tooltip"
-                      sideOffset={17}
-                      collisionPadding={12}
+                      side="bottom"
+                      sideOffset={14}
+                      collisionPadding={{ bottom: 2, left: 12, right: 12 }}
                     >
-                      {folder.path}
+                      <span>{folder.path}</span>
+                      <span className="dock-count">
+                        {index.byGroup.get(folder.id)?.items.length ?? 0} 项
+                      </span>
                     </TooltipContent>
                   </Tooltip>
                 </TabsTrigger>

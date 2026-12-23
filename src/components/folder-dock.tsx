@@ -1,25 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from "react"
 import {
-  Aperture,
-  Bookmark,
-  BookOpen,
-  BriefcaseBusiness,
-  Cloud,
-  CodeXml,
-  Coffee,
-  Compass,
-  Folder,
-  GraduationCap,
-  Heart,
-  LayoutGrid,
-  Mail,
-  Music2,
-  PenTool,
-  Play,
-  ShoppingBag,
-  Sparkles,
-  Star,
-  Wrench,
   Copy,
   ExternalLink,
   FolderInput,
@@ -52,39 +32,6 @@ import {
 import { FolderPicker } from "./folder-picker"
 import type { BookmarkFolder, BookmarkGroup, SortKey } from "@/lib/types"
 
-// A name can suggest a symbol, but the real folder name always stays visible.
-const symbols = [
-  [/\bai\b|人工智能|大模型|智能体|chatgpt|生成式/i, Sparkles],
-  [/常用|最爱|收藏|favorite|frequent|starred/i, Star],
-  [/文档|手册|阅读|书籍|图书|读书|docs?|books?|reading/i, BookOpen],
-  [
-    /开发|代码|编程|前端|后端|程序|github|dev(elopment)?\b|coding|code/i,
-    CodeXml,
-  ],
-  [/设计|创意|design|ui\/ux/i, PenTool],
-  [/灵感|摄影|图片|素材|inspir|photo|image/i, Aperture],
-  [/办公|工作|项目|workspace|work|office|project/i, BriefcaseBusiness],
-  [/云|网盘|服务器|部署|cloud|hosting|server/i, Cloud],
-  [/学习|教育|课程|学校|study|learn|course/i, GraduationCap],
-  [/视频|电影|影视|番剧|video|movie/i, Play],
-  [/音乐|播客|music|podcast/i, Music2],
-  [/生活|日常|休闲|life|daily/i, Coffee],
-  [/工具|实用|tool|util/i, Wrench],
-  [/邮件|邮箱|mail/i, Mail],
-  [/购物|电商|shop/i, ShoppingBag],
-  [/旅行|旅游|探索|travel|explore/i, Compass],
-  [/喜欢|爱好|likes?|hobby/i, Heart],
-] as const
-
-function DockSymbol({ folder }: { folder?: BookmarkFolder }) {
-  const Symbol = !folder
-    ? LayoutGrid
-    : folder.root
-      ? Bookmark
-      : (symbols.find(([pattern]) => pattern.test(folder.title))?.[1] ?? Folder)
-  return <Symbol className="dock-art" strokeWidth={1.8} aria-hidden="true" />
-}
-
 // Only measure on layout or membership changes. The compositor can
 // retarget an in-flight transform without recalculating the grid each frame.
 function useDockIndicator(selected: string, visibleIds: string) {
@@ -101,7 +48,8 @@ function useDockIndicator(selected: string, visibleIds: string) {
       const targets = rail.querySelectorAll<HTMLElement>("[data-folder-id]")
       positions.current.clear()
       for (const node of targets) {
-        const { x, width } = node.getBoundingClientRect()
+        const label = node.querySelector<HTMLElement>(".truncate")!
+        const { x, width } = label.getBoundingClientRect()
         positions.current.set(
           node.dataset.folderId!,
           `translate3d(${x - left}px,0,0) scaleX(${width / 100})`
@@ -113,7 +61,8 @@ function useDockIndicator(selected: string, visibleIds: string) {
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(rail)
-    for (const tab of rail.children) observer.observe(tab)
+    for (const label of rail.querySelectorAll(".truncate"))
+      observer.observe(label)
     return () => observer.disconnect()
   }, [visibleIds])
   useLayoutEffect(() => move(selected), [selected])
@@ -159,7 +108,7 @@ export function FolderDock({
       ),
     [folders, index, active]
   )
-  const limit = Math.min(9, Math.max(1, Math.floor((width - 136) / 102)))
+  const limit = Math.min(10, Math.max(1, Math.floor((width - 104) / 86)))
   const visible = available.slice(0, limit)
   if (active && !visible.includes(active)) visible[visible.length - 1] = active
   const { list, move } = useDockIndicator(
@@ -189,7 +138,6 @@ export function FolderDock({
               onClick={filtering ? () => onFolderChange("") : undefined}
             >
               <span className="dock-item">
-                <DockSymbol />
                 <span className="truncate">全部</span>
               </span>
             </TabsTrigger>
@@ -246,14 +194,13 @@ export function FolderDock({
                   <Tooltip delayDuration={560} disableHoverableContent>
                     <TooltipTrigger asChild>
                       <span className="dock-item">
-                        <DockSymbol folder={folder} />
                         <span className="truncate">{folder.title}</span>
                       </span>
                     </TooltipTrigger>
                     <TooltipContent
                       className="dock-tooltip"
                       side="bottom"
-                      sideOffset={14}
+                      sideOffset={6}
                       collisionPadding={{ bottom: 2, left: 12, right: 12 }}
                     >
                       <span>{folder.path}</span>

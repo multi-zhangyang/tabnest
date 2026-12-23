@@ -52,7 +52,7 @@ try {
       frames.every(
         (f) =>
           f.background ===
-          (theme === "dark" ? "rgb(22, 23, 28)" : "rgb(246, 247, 250)")
+          (theme === "dark" ? "rgb(16, 16, 16)" : "rgb(250, 250, 250)")
       ),
       "Startup painted the wrong background"
     )

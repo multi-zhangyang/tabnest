@@ -10,11 +10,11 @@
   } catch {}
   root.className = dark ? "dark" : "light"
   root.style.colorScheme = dark ? "dark" : "light"
-  root.style.backgroundColor = dark ? "#16171c" : "#f6f7fa"
+  root.style.backgroundColor = dark ? "#101010" : "#fafafa"
   root.dataset.startup = "pending"
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute("content", dark ? "#16171c" : "#f6f7fa")
+    ?.setAttribute("content", dark ? "#101010" : "#fafafa")
   setTimeout(() => {
     if (root.dataset.startup === "pending") root.dataset.startup = "ready"
   }, 3000)

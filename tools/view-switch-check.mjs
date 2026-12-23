@@ -30,7 +30,8 @@ try {
         y: button.lastElementChild
           .querySelector(".truncate")
           ?.getBoundingClientRect().y,
-        size: button.querySelector(".dock-art").getBoundingClientRect().height,
+        color: getComputedStyle(button).color,
+        background: getComputedStyle(button).backgroundColor,
       }))
     )
   const still = await dockSample()
@@ -49,15 +50,37 @@ try {
       )
     })
   )
-  const raised = await dockSample()
-  assert.ok(raised[2].size > raised[1].size && raised[1].size > still[1].size)
+  const hovered = await dockSample()
+  assert.notEqual(hovered[2].color, still[2].color)
+  assert.equal(hovered[2].color, still[0].color)
+  assert.ok(hovered.every((tab) => tab.background === "rgba(0, 0, 0, 0)"))
+  assert.ok(
+    await page.$eval(".folder-dock", (dock) => {
+      const styles = getComputedStyle(dock)
+      const underline = getComputedStyle(
+        dock.querySelector(".launcher-tabs"),
+        "::before"
+      )
+      return (
+        styles.backgroundImage === "none" &&
+        styles.backgroundColor === "rgba(0, 0, 0, 0)" &&
+        styles.boxShadow === "none" &&
+        styles.backdropFilter === "none" &&
+        underline.height === "2px" &&
+        underline.boxShadow === "none" &&
+        !dock.querySelector('[role="tab"] svg') &&
+        getComputedStyle(document.querySelector(".app-shell"))
+          .backgroundImage === "none"
+      )
+    })
+  )
   assert.deepEqual(
-    raised.map(({ x, y }) => [x, y]),
+    hovered.map(({ x, y }) => [x, y]),
     still.map(({ x, y }) => [x, y])
   )
   await page.mouse.move(0, 0)
   await page.waitForSelector(".dock-tooltip", { hidden: true })
-  checks.push("continuous-dock-magnification-with-fixed-labels")
+  checks.push("flat-text-tabs-with-stationary-hover")
   await click("下一页书签")
   assert.ok((await ids()).every((id) => !initial.includes(id)))
   await page.focus(".shortcut")
@@ -98,9 +121,10 @@ try {
         (el) => el.dataset.folderId === id
       )
       const before = list
-        .querySelector('[aria-selected="true"]')
+        .querySelector('[aria-selected="true"] .truncate')
         .getBoundingClientRect().x
-      const target = button.getBoundingClientRect().x
+      const label = button.querySelector(".truncate")
+      const target = label.getBoundingClientRect().x
       const samples = []
       const layer = root.querySelector(".launch-exit")
       const start = performance.now()
@@ -125,12 +149,12 @@ try {
           newX: new DOMMatrix(entering.transform).m41,
           oldAlpha: Number(leaving.opacity),
           newAlpha: Number(entering.opacity),
-          fixed: Math.abs(button.getBoundingClientRect().x - target) < 0.2,
+          fixed: Math.abs(label.getBoundingClientRect().x - target) < 0.2,
           views: root.querySelectorAll(".launch-panel").length,
           clickable: first.contains(hit),
         })
       } while (performance.now() - start < 520)
-      return { before, target, width: button.offsetWidth, samples }
+      return { before, target, width: label.offsetWidth, samples }
     }, id)
     assert.ok(frames.samples.every((f) => f.fixed && f.views === 1))
     {

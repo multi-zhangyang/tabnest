@@ -1,7 +1,7 @@
 {
   "version": "2.8.3",
-  "buildId": "6f4d4c116692bd187173b67f52dbfe47e927a5ab0f558407c542602b427a108f",
-  "extensionSha256": "0b7567a11ec86f52cc0600ba34fd559e91a502dd3c9fe8cd41335f0ffcf74007",
+  "buildId": "bf319082bf87aab82d75dc549ec6a23b9a7f87540aedc01c8a5110a52f56aa95",
+  "extensionSha256": "76541d5fdff4841a5d920ba9532b9d199c4d95332270e2aca2197c6f2a2226d2",
   "viewport": "1280×800",
   "fixture": "public sample bookmarks",
   "personalBookmarks": false,

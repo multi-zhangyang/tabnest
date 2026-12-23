@@ -1,19 +1,9 @@
-import { test, after } from "node:test"
+import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createServer } from "vite"
+import { createTestServer, mockLocalStorage } from "./test-runtime.mjs"
 
-const values = new Map()
-globalThis.localStorage = {
-  getItem: (key) => values.get(key) ?? null,
-  setItem: (key, value) => values.set(key, String(value)),
-  removeItem: (key) => values.delete(key),
-}
-const server = await createServer({
-  server: { middlewareMode: true, hmr: false, ws: false },
-  appType: "custom",
-  logLevel: "error",
-})
-after(() => server.close())
+const values = mockLocalStorage()
+const server = await createTestServer()
 const repository = await server.ssrLoadModule("/src/lib/bookmarks.ts")
 const { homeBookmarks } = await server.ssrLoadModule("/src/lib/shortcuts.ts")
 const { inspectIcon } = await server.ssrLoadModule("/src/lib/icon-quality.ts")

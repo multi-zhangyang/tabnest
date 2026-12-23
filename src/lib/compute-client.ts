@@ -1,10 +1,6 @@
 export const COMPUTE_VERSION = 3
-export type ComputeOptions = { signal?: AbortSignal; session?: number; dataRevision?: number; requestRevision?: number }
-export type ComputeEnvelope = {
-  version: number
-  id: number
-  task: string
-  payload: unknown
+type ComputeOptions = {
+  signal?: AbortSignal
   session?: number
   dataRevision?: number
   requestRevision?: number
@@ -28,7 +24,10 @@ export const computeRetained = () => retained > 0
 export function retainCompute() {
   retained++
   clearTimeout(idleTimer)
-  return () => { retained = Math.max(0, retained - 1); idle() }
+  return () => {
+    retained = Math.max(0, retained - 1)
+    idle()
+  }
 }
 function disposeWorker() {
   clearTimeout(idleTimer)
@@ -50,8 +49,13 @@ function fail() {
   pending.clear()
   disposeWorker()
 }
-export function compute<T>(task: string, payload: unknown, options: ComputeOptions = {}): Promise<T> {
-  if (options.signal?.aborted) return Promise.reject(new DOMException("Aborted", "AbortError"))
+export function compute<T>(
+  task: string,
+  payload: unknown,
+  options: ComputeOptions = {}
+): Promise<T> {
+  if (options.signal?.aborted)
+    return Promise.reject(new DOMException("Aborted", "AbortError"))
   clearTimeout(idleTimer)
   try {
     if (!worker) {
@@ -60,14 +64,27 @@ export function compute<T>(task: string, payload: unknown, options: ComputeOptio
         { type: "module" }
       )
       worker.onmessage = (event) => {
-        const { version, id, value, error, session, dataRevision, requestRevision } = event.data
+        const {
+          version,
+          id,
+          value,
+          error,
+          session,
+          dataRevision,
+          requestRevision,
+        } = event.data
         const request = pending.get(id)
         if (!request) return
         pending.delete(id)
         clearTimeout(request.timer)
         request.cleanup()
-        if (version !== COMPUTE_VERSION || error ||
-            session !== request.identity.session || dataRevision !== request.identity.dataRevision || requestRevision !== request.identity.requestRevision)
+        if (
+          version !== COMPUTE_VERSION ||
+          error ||
+          session !== request.identity.session ||
+          dataRevision !== request.identity.dataRevision ||
+          requestRevision !== request.identity.requestRevision
+        )
           request.reject(new Error(error || "计算版本不兼容"))
         else request.resolve(value)
         idle()
@@ -84,7 +101,11 @@ export function compute<T>(task: string, payload: unknown, options: ComputeOptio
     const cancel = () => {
       if (!pending.delete(id)) return
       clearTimeout(timer)
-      try { worker?.postMessage({ version: COMPUTE_VERSION, task: "cancel", id }) } catch { /* Cancellation is already local. */ }
+      try {
+        worker?.postMessage({ version: COMPUTE_VERSION, task: "cancel", id })
+      } catch {
+        /* Cancellation is already local. */
+      }
       options.signal?.removeEventListener("abort", cancel)
       reject(new DOMException("Aborted", "AbortError"))
       idle()
@@ -99,7 +120,15 @@ export function compute<T>(task: string, payload: unknown, options: ComputeOptio
     options.signal?.addEventListener("abort", cancel, { once: true })
     try {
       const { session, dataRevision, requestRevision } = options
-      worker!.postMessage({ version: COMPUTE_VERSION, id, task, payload, session, dataRevision, requestRevision })
+      worker!.postMessage({
+        version: COMPUTE_VERSION,
+        id,
+        task,
+        payload,
+        session,
+        dataRevision,
+        requestRevision,
+      })
     } catch {
       fail()
     }

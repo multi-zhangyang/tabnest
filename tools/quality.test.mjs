@@ -1,8 +1,8 @@
-import { test, after } from "node:test"
+import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createServer } from "vite"
-const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: "custom", logLevel: "error" })
-after(() => server.close())
+import { createTestServer } from "./test-runtime.mjs"
+
+const server = await createTestServer()
 const recovery = await server.ssrLoadModule("/src/lib/recovery-file.ts")
 const theme = await server.ssrLoadModule("/src/lib/theme-storage.ts")
 const client = await server.ssrLoadModule('/src/lib/compute-client.ts')

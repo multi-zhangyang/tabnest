@@ -11,7 +11,7 @@ const finishes = [
   ["bilibili.svg", ["ff97b8", "ed3d7e"], "fff", 62],
   ["youtube.svg", ["ff5a51", "ed0022"], "fff", 70],
   ["gmail.ico", pearl, null, 70],
-  ["chatgpt.png", pearl, null, 95],
+  ["chatgpt.webp", pearl, null, 95],
   ["claude.svg", ["fa9c70", "c9563b"], "fff7e6", 70],
   ["gemini.png", pearl, null, 77],
   ["zai.svg", ink, null, 65],
@@ -25,9 +25,9 @@ const finishes = [
   ["vercel.svg", ink, "fff", 62],
   ["cloudflare.svg", ["ffbd54", "ff6a06"], "fff", 80],
   ["aliyun.svg", pearl, "ff6e00", 70],
-  ["tencent.png", pearl, null, 70],
+  ["tencent.ico", pearl, null, 70],
   ["taobao.png", ["ffae20", "ff5704"], null, 94],
-  ["jd.png", ["ff4930", "d80e13"], null, 76],
+  ["jd.ico", ["ff4930", "d80e13"], null, 76],
   ["douban.svg", ["52d477", "008934"], "fff", 59],
   ["weibo.svg", ["fff7ad", "ffbe2d"], "e33627", 73],
 ]
@@ -56,13 +56,9 @@ try {
   }
   for (const [file, tones, tint, size] of finishes) {
     const input = await readFile("public/brands/" + file)
-    const name = file.split(".")[0]
-    const svg = file.endsWith(".svg")
-    const uri =
-      "data:image/" +
-      (svg ? "svg+xml" : file.endsWith(".ico") ? "x-icon" : "png") +
-      ";base64," +
-      input.toString("base64")
+    const [name, extension] = file.split(".")
+    const format = { svg: "svg+xml", ico: "x-icon" }[extension] ?? extension
+    const uri = `data:image/${format};base64,${input.toString("base64")}`
     const path = tint
       ? input.toString().match(/<path [^>]*d="([^"]+)"/)[1]
       : null

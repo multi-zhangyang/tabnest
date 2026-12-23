@@ -5,19 +5,42 @@ import { defineConfig } from "vite"
 import { buildIdentity } from "./tools/build-identity.mjs"
 import { readFile } from "node:fs/promises"
 const identity = await buildIdentity(import.meta.dirname)
-const license = await readFile(path.resolve(import.meta.dirname, "LICENSE"), "utf8")
-const notices = await readFile(path.resolve(import.meta.dirname, "THIRD_PARTY_NOTICES.md"), "utf8")
+const license = await readFile(
+  path.resolve(import.meta.dirname, "LICENSE"),
+  "utf8"
+)
+const notices = await readFile(
+  path.resolve(import.meta.dirname, "THIRD_PARTY_NOTICES.md"),
+  "utf8"
+)
 
-// https://vite.dev/config/
 export default defineConfig({
   // Relative assets work in the extension and the HTTP preview server.
   base: "./",
-  plugins: [react(), tailwindcss(), { name: "tabnest-build-identity", generateBundle() {
-    this.emitFile({ type: "asset", fileName: "build-info.json", source: JSON.stringify(identity) })
-    this.emitFile({ type: "asset", fileName: "LICENSE.txt", source: license })
-    this.emitFile({ type: "asset", fileName: "THIRD_PARTY_NOTICES.txt", source: notices })
-  } }],
-  define: { __TABNEST_VERSION__: JSON.stringify(identity.version), __TABNEST_BUILD_ID__: JSON.stringify(identity.buildId) },
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: "tabnest-build-identity",
+      generateBundle() {
+        this.emitFile({
+          type: "asset",
+          fileName: "build-info.json",
+          source: JSON.stringify(identity),
+        })
+        this.emitFile({
+          type: "asset",
+          fileName: "LICENSE.txt",
+          source: license,
+        })
+        this.emitFile({
+          type: "asset",
+          fileName: "THIRD_PARTY_NOTICES.txt",
+          source: notices,
+        })
+      },
+    },
+  ],
   worker: { format: "es" },
   build: {
     rollupOptions: {

@@ -34,17 +34,14 @@ import { isComposing, openTarget } from "@/lib/navigation"
 import type { OpenTarget } from "@/lib/navigation"
 import { queryTokens } from "@/lib/search-tokens"
 
-export type SearchAction = {
+type SearchAction = {
   id: string
   label: string
   icon: LucideIcon
   run: () => void
   disabled?: boolean
 }
-export type SearchResult =
-  | { type: "bookmark"; item: BookmarkItem }
-  | { type: "folder"; folder: BookmarkFolder }
-  | { type: "action"; action: SearchAction }
+
 export default function SearchDialog({
   search,
   folders,

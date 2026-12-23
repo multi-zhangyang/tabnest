@@ -2,9 +2,9 @@
 
 这是一个私用的 Chrome 新标签页扩展。首页是等大小的网站图标，底部只显示浏览器书签目录的名称，细线标记当前分组。右键一个网站，选择「固定到首页」，它就会出现在「全部」最前面。
 
-![浅色启动台](docs/images/home-light.webp)
+![浅色启动台](docs/screenshots/home-light.png)
 
-![深色启动台](docs/images/home-dark.webp)
+![深色启动台](docs/screenshots/home-dark.png)
 
 ## 日常操作
 
@@ -16,7 +16,7 @@
 - 点击右上角的加号新建书签或文件夹。主题支持浅色、深色和跟随系统。非输入状态下按 D 可切换明暗。
 - 偏好设置支持字号、间距、图标大小、打开方式、导入导出和最近删除。完整 JSON 备份包括固定网址和偏好，普通 HTML 或 JSON 导出只包含书签与目录。
 
-![选中底部的 AI 工作台分组](docs/images/folders-light.webp)
+![选中底部的 AI 工作台分组](docs/screenshots/folders-light.png)
 
 ## 安装与更新
 
@@ -42,9 +42,9 @@ npm test                  # 单元和数据兼容检查
 npm run check             # 静态检查、构建、扩展交互和性能回归
 npm run test:icons        # 本地站点的 16、32 像素图标及多种显示比例
 node tools/shortcut-art.mjs  # 从本地素材重建标签图标与预置网站图标
-npm run docs:screenshots  # 使用公开样例刷新截图
 node tools/candidate.mjs  # 打包当前 dist 并校验体积
 npm run test:package      # 解压本地候选包并在 Chrome 中验证
+npm run docs:screenshots  # 使用公开样例刷新 README 和商店共用的截图
 ```
 
 [更新日志](CHANGELOG.md) · [许可](LICENSE) · [第三方许可](THIRD_PARTY_NOTICES.md)

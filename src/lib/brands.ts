@@ -23,14 +23,14 @@ const brands: Record<string, [string, string]> = {
   "cloudflare.com": ["cloudflare.svg", "amber"],
   "aliyun.com": ["aliyun.svg", "orange"],
   "developer.mozilla.org": ["mdn.svg", "blue"],
-  "chatgpt.com": ["chatgpt.png", "green"],
-  "chat.openai.com": ["chatgpt.png", "green"],
-  "cloud.tencent.com": ["tencent.png", "blue"],
-  "jd.com": ["jd.png", "red"],
+  "chatgpt.com": ["chatgpt.webp", "green"],
+  "chat.openai.com": ["chatgpt.webp", "green"],
+  "cloud.tencent.com": ["tencent.ico", "blue"],
+  "jd.com": ["jd.ico", "red"],
   "z.ai": ["zai.svg", "blue"],
 }
 
-export function hash(value: string) {
+function hash(value: string) {
   let result = 2166136261
   for (let i = 0; i < value.length; i++)
     result = Math.imul(result ^ value.charCodeAt(i), 16777619)

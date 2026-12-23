@@ -1,6 +1,5 @@
 import assert from "node:assert/strict"
-import { mkdir, writeFile,readFile } from "node:fs/promises"
-import {resolve} from 'node:path'
+import { mkdir, writeFile, readFile } from "node:fs/promises"
 import { launchBrowser, openPreview, servePreview } from "./runtime.mjs"
 import { openSearch } from "./search-helpers.mjs"
 
@@ -106,13 +105,24 @@ assert.ok(
   !process.env.TEST_URL,
   "Documentation captures must use the isolated local preview"
 )
+const output = "docs/screenshots"
+const viewport = { width: 1280, height: 800, deviceScaleFactor: 1 }
+const build = JSON.parse(await readFile("dist/build-info.json", "utf8"))
+let extensionSha256
+try {
+  const candidate = JSON.parse(
+    await readFile("artifacts/candidate.json", "utf8")
+  )
+  if (candidate.buildId === build.buildId) extensionSha256 = candidate.sha256
+} catch (error) {
+  if (error.code !== "ENOENT") throw error
+}
 const preview = await servePreview(),
   browser = await launchBrowser(),
   errors = []
 try {
   const page = await browser.newPage()
-  const store=process.env.STORE_SCREENSHOTS==='1'
-  if(store)await page.setViewport({width:1280,height:800,deviceScaleFactor:1})
+  await page.setViewport(viewport)
   page.on("pageerror", (e) => errors.push(e.message))
   await page.setRequestInterception(true)
   page.on("request", (request) => {
@@ -144,9 +154,8 @@ try {
     },
     { groups, folders, clicks }
   )
-  await mkdir("docs/images", { recursive: true })
-  if(store)await mkdir('docs/store/screenshots',{recursive:true})
-  const shots = []
+  await mkdir(output, { recursive: true })
+  const files = []
   async function capture(name) {
     await page.evaluate(async () => {
       await document.fonts.ready
@@ -161,10 +170,9 @@ try {
       ),
       false
     )
-    const path = `docs/images/${name}.webp`
-    await page.screenshot({ path, type: "webp", quality: 88 })
-    if(store)await page.screenshot({path:`docs/store/screenshots/${name}.png`})
-    shots.push(path)
+    const filename = `${name}.png`
+    await page.screenshot({ path: `${output}/${filename}` })
+    files.push(filename)
   }
   for (const theme of ["light", "dark"]) {
     await page.evaluate((theme) => localStorage.setItem("theme", theme), theme)
@@ -182,6 +190,10 @@ try {
     await page.locator('[data-folder-id=""]').click()
     await page.waitForSelector('[data-folder-id=""][aria-selected="true"]')
   }
+  // Keep the blinking insertion caret out of both dialog screenshots.
+  await page.addStyleTag({
+    content: "input, textarea { caret-color: transparent }",
+  })
   await openSearch(page, "wendang")
   await page.waitForSelector('[data-value^="folder:"]')
   await capture("search-dark")
@@ -196,26 +208,20 @@ try {
   await page.waitForSelector("#bookmark-url")
   await capture("editor-dark")
   assert.deepEqual(errors, [])
-  await writeFile(
-    "artifacts/docs-screenshots.json",
-    JSON.stringify(
-      {
-        source: "tools/docs-screenshots.mjs",
-        personalBookmarks: false,
-        count: 24,
-        viewport: store?'1280 × 800':"1440 × 900",
-        shots,
-        errors,
-      },
-      null,
-      2
-    )
-  )
-  console.log(JSON.stringify({ screenshots: shots, errors }))
-  if(store){
-    const candidate=JSON.parse(await readFile('artifacts/candidate.json','utf8'))
-    await writeFile('docs/store/screenshots/metadata.json',JSON.stringify({version:candidate.version,buildId:candidate.buildId,extensionSha256:candidate.sha256,viewport:'1280×800',fixture:'public sample bookmarks',personalBookmarks:false,files:shots.map(path=>resolve(path).split(/[\\/]/).at(-1).replace('.webp','.png'))},null,2))
+  const metadata = {
+    version: build.version,
+    buildId: build.buildId,
+    extensionSha256,
+    viewport: `${viewport.width}×${viewport.height}`,
+    fixture: "public sample bookmarks",
+    personalBookmarks: false,
+    files,
   }
+  await writeFile(
+    `${output}/metadata.json`,
+    JSON.stringify(metadata, null, 2) + "\n"
+  )
+  console.log(JSON.stringify({ screenshots: files, errors }))
 } finally {
   await browser.close()
   await preview.close()

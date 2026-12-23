@@ -36,6 +36,7 @@ for (const filename of [
   "package.json",
   "package-lock.json",
   "README.md",
+  "CHROMEWEBSTORE.md",
   "LICENSE",
   "THIRD_PARTY_NOTICES.md",
   "CHANGELOG.md",

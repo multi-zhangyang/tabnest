@@ -49,7 +49,10 @@ export function useBookmarks() {
     const request = ++state.current.dataRequest
     const next = await fetchBookmarkData()
     if (state.current.alive && request === state.current.dataRequest) {
-      if (!lastData.current || JSON.stringify(next) !== JSON.stringify(lastData.current)) {
+      if (
+        !lastData.current ||
+        JSON.stringify(next) !== JSON.stringify(lastData.current)
+      ) {
         lastData.current = next
         setData(next)
       }
@@ -109,7 +112,8 @@ export function useBookmarks() {
     current.alive = true
     void initialize()
     const unsubscribeBookmarks = subscribeBookmarks(() => {
-      if (!document.hidden) void reload().catch(() => toast.error("书签读取失败"))
+      if (!document.hidden)
+        void reload().catch(() => toast.error("书签读取失败"))
     })
     const unsubscribeStorage = subscribeStorage((keys) => {
       if (document.hidden) return
@@ -128,7 +132,13 @@ export function useBookmarks() {
       }
     })
     const resume = () => {
-      if (!document.hidden) void Promise.allSettled([reload(), refreshSettings(), refreshClicks(), refreshRecent()])
+      if (!document.hidden)
+        void Promise.allSettled([
+          reload(),
+          refreshSettings(),
+          refreshClicks(),
+          refreshRecent(),
+        ])
     }
     document.addEventListener("visibilitychange", resume)
     window.addEventListener("pageshow", resume)
@@ -191,13 +201,17 @@ export function useBookmarks() {
           setRecent(next)
       })
       .catch(() => {})
-      .finally(() => { state.current.recentPending-- })
+      .finally(() => {
+        state.current.recentPending--
+      })
     try {
       const next = await bumpClick(url)
       if (state.current.alive && request === state.current.clickRequest) {
         setClicks(next)
       }
-    } finally { state.current.clickPending-- }
+    } finally {
+      state.current.clickPending--
+    }
   }, [])
   return {
     ...data,

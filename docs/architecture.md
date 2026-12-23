@@ -46,4 +46,11 @@ Web Locks 按存储键和书签写操作串行化同源页面的操作；设置�
 
 恢复格式 tabnest-recovery v1 与普通备份分开；导出直接读取原始存储。导入先校验各部分，损坏与未知版本不写回，计数采用最大值合并。最外层错误边界包围主题和应用。
 
-构建身份摘要覆盖源码、依赖锁和构建输入，不包含生成文档和时间戳。发布报告记录最终 ZIP SHA-256，验收批次绑定该候选包。本地先生成一次候选包，各平台解包使用同一版本；发布聚合拒绝混用批次与构建。仓库 CI 已关闭。
+构建身份摘要覆盖源码、依赖锁和构建输入，不包含生成文档和时间戳。第三方许可由 `node tools/third-party.mjs` 汇总到 `THIRD_PARTY_NOTICES.md`，随扩展打包。
+
+## 本地构建与跨平台验收
+
+1. 运行 `npm run build` 更新 `dist`，再运行 `node tools/candidate.mjs`。安装包、校验文件、发布报告 `release-report.json` 和批次信息 `candidate.json` 都保存在 `artifacts/`。
+2. 在其他平台运行 `node tools/unpack-candidate.mjs` 解包同一份候选包。各平台运行 `npm run check:candidate` 检查功能和性能，验收期间保持构建不变。
+3. 完整发布验收还需运行 `node tools/release-checks.mjs`，覆盖 CPU 降速、真实扩展性能、30 分钟持续交互、重启、标签页丢弃和内存对照。保留 `artifacts/baseline-2.7.0/` 下的基线 ZIP 与校验文件。Windows 通过 `MINIMUM_CHROME_PATH` 指定最低支持版本的 Chrome。
+4. 将各平台报告合并到 `artifacts/runs/<batch>/`，依次运行 `node tools/verification-release.mjs`、`node tools/acceptance-report.mjs` 和 `node tools/source-release.mjs`。缺失、失败或来自其他批次和构建的报告会阻止聚合。

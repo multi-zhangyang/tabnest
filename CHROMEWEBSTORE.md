@@ -22,4 +22,4 @@
 
 ## 本地材料
 
-图标位于 [public/icons](public/icons)，截图位于 [docs/store/screenshots](docs/store/screenshots)，均使用公开样例书签。2.8.3 更新内容见[更新日志](CHANGELOG.md)。
+图标位于 [public/icons](public/icons)，[截图](docs/screenshots)使用公开样例书签。2.8.3 更新内容见[更新日志](CHANGELOG.md)。

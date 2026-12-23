@@ -1,6 +1,6 @@
-import { after, beforeEach, test } from "node:test"
+import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
-import { createServer } from "vite"
+import { createTestServer } from "./test-runtime.mjs"
 
 let nodes,
   failUpdate,
@@ -113,17 +113,12 @@ globalThis.chrome = {
     },
   },
 }
-const server = await createServer({
-  server: { middlewareMode: true, hmr: false, ws: false },
-  appType: "custom",
-  logLevel: "error",
-})
+const server = await createTestServer()
 const repository = await server.ssrLoadModule("/src/lib/bookmarks.ts")
 const folders = await server.ssrLoadModule("/src/lib/folders.ts")
 const backups = await server.ssrLoadModule("/src/lib/backup.ts")
 const recovery = await server.ssrLoadModule("/src/lib/recovery.ts")
 const batch = await server.ssrLoadModule("/src/lib/batch-bookmarks.ts")
-after(() => server.close())
 beforeEach(reset)
 
 test("a failed native update rolls a moved bookmark back to its original folder", async () => {

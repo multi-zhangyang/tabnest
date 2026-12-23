@@ -114,13 +114,4 @@ await writeFile(
   resolve(output, "release-report.json"),
   JSON.stringify(report, null, 2)
 )
-await mkdir(resolve(root, "docs/releases"), { recursive: true })
-await writeFile(
-  resolve(root, `docs/releases/${pkg.version}.json`),
-  JSON.stringify(report, null, 2) + "\n"
-)
-await writeFile(
-  resolve(root, `docs/releases/${pkg.version}.md`),
-  `# TabNest ${pkg.version} 发布数据\n\n由 tools/release.mjs 从同一次发布报告自动生成。\n\n| 项目 | 实际值 |\n| --- | --- |\n| 扩展 ZIP | ${filename} |\n| ZIP 字节数 | ${report.archiveBytes} |\n| 首屏 JavaScript gzip 字节数 | ${report.initialJsGzipBytes} |\n| SHA-256 | \x60${sha256}\x60 |\n`
-)
 console.log(JSON.stringify(report, null, 2))

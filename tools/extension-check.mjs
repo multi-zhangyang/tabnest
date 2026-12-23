@@ -108,43 +108,20 @@ try {
       ) === 2
   )
   checks.push("actual-clicks-and-cross-tab-statistics")
-  await page.click('[aria-label="书签库"]')
-  await page.waitForSelector(".section-board")
-  await page.waitForFunction(
-    () => !document.querySelector(".view-panel[data-switching]")
-  )
-  assert.equal(
-    await page.$$eval(".section-bookmarks .bookmark-card", (els) => els.length),
-    2
-  )
-  assert.equal(await page.$(".folder-sidebar"), null)
-  assert.equal(await page.$(".shortcut"), null)
-  assert.equal(
-    await page.$eval(
-      `[data-bookmark-id="${fixture.rootBookmark}"]`,
-      (el) => el.closest(".section-slot").dataset.folderId
-    ),
-    fixture.bar
-  )
-  assert.equal(
-    await page.$eval(
-      `[data-bookmark-id="${fixture.childBookmark}"]`,
-      (el) => el.closest(".section-slot").dataset.folderId
-    ),
-    fixture.nested
-  )
-  assert.equal(
-    await page.$eval(
-      `[data-folder-id="${fixture.nested}"] .section-path`,
-      (el) => el.textContent
-    ),
-    `${fixture.barTitle} / 层级验收`
-  )
-  assert.equal(
-    await page.evaluate(() => document.body.textContent.includes("所有文件夹")),
-    false
-  )
-  await page.click(`[aria-label="${fixture.barTitle}根目录操作"]`)
+  const folder = (id) => '[data-folder-id="' + id + '"]'
+  const selected = (id) => folder(id) + '[aria-selected="true"]'
+  const ids = (tab) =>
+    tab.$$eval(".shortcut", (els) => els.map((el) => el.dataset.bookmarkId))
+  assert.deepEqual(await ids(page), [
+    fixture.rootBookmark,
+    fixture.childBookmark,
+  ])
+  assert.equal(await page.$('.section-board, [aria-label="书签库"]'), null)
+  await page.click(folder(fixture.bar))
+  await page.waitForSelector(selected(fixture.bar))
+  assert.deepEqual(await ids(page), [fixture.rootBookmark])
+  await page.click(folder(fixture.bar), { button: "right" })
+  await page.waitForSelector(".folder-actions")
   for (const action of ["重命名", "移动文件夹", "删除文件夹"]) {
     assert.equal(
       await page.evaluate(
@@ -158,26 +135,30 @@ try {
     )
   }
   await page.keyboard.press("Escape")
-  await page.click('[aria-label="文件夹列表"]')
+  await page.waitForSelector('[role="menu"]', { hidden: true })
+  await page.click(folder(fixture.folder))
+  await page.waitForSelector(".launch-blank")
   await otherPage.bringToFront()
-  await otherPage.click('[aria-label="书签库"]')
-  await otherPage.waitForSelector('.section-board[data-layout="list"]')
-  await otherPage.waitForFunction(() => !document.querySelector(".view-panel[data-switching]"))
-  await otherPage.locator('[aria-label="收起文件夹 子文件夹"]').click()
+  await otherPage.waitForSelector(selected(fixture.folder))
+  await otherPage.click(folder(fixture.nested))
+  await otherPage.waitForSelector(selected(fixture.nested))
+  assert.deepEqual(await ids(otherPage), [fixture.childBookmark])
   await page.bringToFront()
-  await page.waitForSelector('[aria-label="展开文件夹 子文件夹"]')
+  await page.waitForSelector(selected(fixture.nested))
   await page.reload({ waitUntil: "networkidle0" })
-  await page.click('[aria-label="书签库"]')
-  assert.equal(
-    await page.$(`[data-bookmark-id="${fixture.childBookmark}"]`),
-    null
-  )
-  await page.click('[aria-label="展开文件夹 子文件夹"]')
-  await page.waitForSelector(`[data-bookmark-id="${fixture.childBookmark}"]`)
+  await page.waitForSelector(selected(fixture.nested))
+  assert.deepEqual(await ids(page), [fixture.childBookmark])
   checks.push(
-    "native-folder-blocks-no-duplicates-root-protection-cross-tab-collapse-and-layout"
+    "native-folder-dock-root-protection-empty-folder-and-cross-tab-selection"
   )
-  await page.click('[aria-label="子文件夹文件夹操作"]')
+  await page.click(folder(fixture.nested), { button: "right" })
+  assert.equal(
+    await page.$eval(
+      ".folder-actions [data-slot=context-menu-label]",
+      (el) => el.textContent
+    ),
+    fixture.barTitle + " / 层级验收 / 子文件夹"
+  )
   await clickText(page, '[role="menuitem"]', "移动文件夹")
   await page.locator("#folder-parent").click()
   await clickText(page, "[cmdk-item]", fixture.otherTitle)
@@ -190,20 +171,9 @@ try {
     ),
     fixture.other
   )
-  await page.waitForFunction(
-    (id) => !document.querySelector(`[data-folder-id="${id}"]`),
-    {},
-    fixture.nested
-  )
-  await page
-    .locator('.section-toolbar [role="tab"][data-state="inactive"]')
-    .click()
-  await page.waitForSelector(`[data-folder-id="${fixture.nested}"]`)
-  assert.equal(
-    await page.$$eval(".section-bookmarks .bookmark-card", (els) => els.length),
-    1
-  )
-  await page.click('[aria-label="子文件夹文件夹操作"]')
+  await page.waitForSelector(selected(fixture.nested))
+  assert.deepEqual(await ids(page), [fixture.childBookmark])
+  await page.click(folder(fixture.nested), { button: "right" })
   await clickText(page, '[role="menuitem"]', "重命名")
   await page.locator("#folder-title").fill("已重命名")
   assert.equal(await page.$eval("#folder-title", (el) => el.value), "已重命名")
@@ -216,7 +186,7 @@ try {
     ),
     "已重命名"
   )
-  await page.click('[aria-label="已重命名文件夹操作"]')
+  await page.click(folder(fixture.nested), { button: "right" })
   await clickText(page, '[role="menuitem"]', "删除文件夹")
   await clickText(page, '[role="alertdialog"] button', "删除")
   await page.waitForFunction(
@@ -234,7 +204,7 @@ try {
     false
   )
   checks.push("native-folder-move-rename-recursive-delete")
-  await page.click('[aria-label="返回首页"]')
+  await page.click(folder(""))
   await page.waitForSelector(".shortcut")
   await mkdir("artifacts", { recursive: true })
   await page.screenshot({ path: "artifacts/extension-loaded.png" })

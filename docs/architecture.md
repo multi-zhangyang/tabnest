@@ -2,15 +2,17 @@
 
 ## 产品与领域边界
 
-本扩展覆盖浏览器新标签页。UI 通过仓库操作 Chrome 书签，不维护第二套书签树。启动台与书签库共享同一份数据。真实目录始终由 Chrome 的节点 ID、parentId、folderType 和 unmodifiable 决定。不可向不可见的根节点 0 写入，不能重命名、移动、删除系统目录，受管理节点只读。
+本扩展覆盖浏览器新标签页。UI 通过仓库操作 Chrome 书签，不维护第二套书签树。真实目录始终由 Chrome 的节点 ID、parentId、folderType 和 unmodifiable 决定。不可向不可见的根节点 0 写入，不能重命名、移动、删除系统目录，受管理节点只读。
 
-主页面组合 shadcn 的 Tabs、ToggleGroup、Card、Avatar、ContextMenu、DropdownMenu、Collapsible、Popover、Command、Dialog、AlertDialog、Field、Switch、Slider、Tooltip、Badge、Table、Progress 和 Sonner。领域规则不写进 `components/ui`，品牌色通过语义令牌传入卡片。
+主页面组合 shadcn 的 Tabs、ToggleGroup、Card、Avatar、ContextMenu、DropdownMenu、Popover、Command、Dialog、AlertDialog、Field、Switch、Slider、Tooltip、Badge、Table、Progress 和 Sonner。领域规则不写进 `components/ui`，品牌色用于缺少图标时的文字占位。
 
 EditorDialog 统一书签、文件夹和导入的布局与提交交互：标题和操作区固定，表单内容在必要时独立滚动；提交禁用、关闭保护和忙碌状态由同一组件管理，验证与数据写入仍归各编辑器及仓库层。文件夹选择器与新建入口组合官方 ButtonGroup，明确使用可收缩列而不是将 `w-full` 与固定宽按钮相加；Popover 随触发器宽度布局，并限制在视口可用空间中。
 
-App 负责组合数据、两种书签视图和工具弹窗。AppHeader 管理顶部入口，use-bookmark-search 管理搜索面板状态、异步索引和完整结果快照，use-library-actions 管理业务操作与互斥的编辑／删除／导入确认状态，LibraryDialogs 负责呈现。搜索结果与书签库按需渲染。打开书签库的状态仅保留在当前标签页，新标签页始终从启动台进入。
+App 汇总「全部」、当前文件夹或完整搜索结果，交给同一个 Launcher 渲染。AppHeader 只保留新建、主题和偏好入口。FolderDock 提供文件夹切换、拖放目标和右键菜单。BookmarkManagement 按当前分组和搜索词限定选择范围，多选时由 SelectionBar 占用搜索框的位置。use-library-actions 和 LibraryDialogs 处理编辑、删除、导入等操作。
 
-`homeFolderId` 和 `activeFolderId` 分别记录启动台分组和书签库目录，备份恢复时一起映射到新 ID。旧版的 `layout` 字段和拼图缓存不再参与启动。按网址保存的固定项在「全部」中排在前面，其他书签按书签树的分组和各组原顺序显示。已删除的分组会回退到「全部」。
+use-bookmark-search 分开记录搜索框的输入和网格已显示的结果。只有相同查询返回的新数据才会更新网格，打开其他搜索操作不会清空背景。退出搜索时恢复原分组的分页位置。
+
+`homeFolderId` 保存当前分组，恢复备份时映射到新 ID。旧版的布局、折叠状态和独立目录选择会被忽略。只有「全部」按完整网址去重并把固定项放在最前面。文件夹内只显示直属书签，保留每个浏览器节点。已删除的分组会回退到「全部」。
 
 新标签页在 React 载入前通过本地同步脚本确定亮暗背景和 color-scheme，符合 MV3 的本地脚本策略。字体预加载，首屏数据与可见布局准备完成后，整个页面只做一次 180ms 透明度过渡；加载占位不在短暂读取阶段闪现。后续切换与首次打开分别控制，减少动态效果直接显示。启动异常的 3 秒兜底只解除展示屏障，不改变数据。
 
@@ -30,13 +32,13 @@ Web Locks 按存储键和书签写操作串行化同源页面的操作；设置�
 
 `icon-quality.ts` 通过相邻像素发生变化的位置检测重复的像素块。浏览器用重复像素放大图标时，可据此还原较小的图像。源图已经模糊或经平滑插值时无法可靠还原细节。优先使用本地资源，在线模式仅尝试原站图标。内置图标由 `tools/shortcut-art.mjs` 从现有素材生成。
 
-主页面保留 document 原生滚动，以 `scrollbar-width: none` 隐藏滚动条，并为较旧 Chrome 提供 `::-webkit-scrollbar` 回退；不同时设置 `scrollbar-gutter: stable`。稳定 gutter 与 Radix 的滚动锁宽度补偿会重复占位，使背景缩窄。保持 Radix 原生的背景滚动锁和焦点管理，不覆盖它的 body margin/padding，也不将主页面改成嵌套滚动容器。书签卡片的 `scroll-margin-top` 为键盘定位结果预留顶部导航高度；不在根节点设置滚动内边距，避免菜单焦点返回固定导航时将页面滚回顶部。
+常规窗口下书签网格在可用高度内分页，支持滚轮、滑动和键盘翻页。跨页导航会在新一页挂载后把焦点交给目标图标。极矮窗口保留 document 原生滚动。Radix 管理弹窗背景滚动锁与焦点。
 
 浏览器运行器移除了 Puppeteer 默认的 `--hide-scrollbars`，避免测试环境掩盖 Windows 经典滚动条问题。`test:scroll` 在真实滚动条环境逐帧检查菜单、Dialog、AlertDialog 和嵌套文件夹选择器切换期间的卡片位置、画布宽高和滚动位置，同时检查模态焦点、背景锁定、搜索键盘定位和首尾内容可达性；预览与实际安装的扩展使用独立测试书签。
 
 书签 HoverCard 使用受控状态：右键菜单切换时关闭预览，已有菜单或模态弹窗时拒绝延迟的预览打开请求，避免其抢占浮层顺序并吞掉用于关闭当前操作的 Esc。
 
-新标签页不预热搜索索引，打开搜索时才加载拼音模块；计算 Worker 使用 ES 模块和动态导入。Worker 和本地搜索索引闲置 30 秒后释放，下一次搜索重新准备索引。书签卡片继续虚拟渲染，不挂载全部收藏。当前标签页导航将计数和最近打开提交给按事件启动的 MV3 service worker，页面立即跳转；记录使用现有独立文档和 Web Locks，无新增权限、网络或常驻业务服务。
+新标签页不预热搜索索引，打开搜索时才加载拼音模块；计算 Worker 使用 ES 模块和动态导入。Worker 和本地搜索索引闲置 30 秒后释放，下一次搜索重新准备索引。书签网格只挂载当前页。当前标签页导航将计数和最近打开提交给按事件启动的 MV3 service worker，页面立即跳转；记录使用现有独立文档和 Web Locks，无新增权限、网络或常驻业务服务。
 
 ## 恢复与构建
 

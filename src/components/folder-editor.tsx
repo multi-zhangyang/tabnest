@@ -29,7 +29,7 @@ export function FolderEditor({
 }: FolderEditorState & {
   folders: BookmarkFolder[]
   onClose: () => void
-  onSaved: () => Promise<void>
+  onSaved: (createdId?: string) => Promise<void>
 }) {
   const [title, setTitle] = useState(folder?.title || "")
   const [parentId, setParentId] = useState(
@@ -43,6 +43,7 @@ export function FolderEditor({
     setBusy(true)
     setError("")
     try {
+      let createdId: string | undefined
       if (folder)
         await updateFolder({
           id: folder.id,
@@ -50,8 +51,8 @@ export function FolderEditor({
           parentId: parentId || undefined,
           expected: folder,
         })
-      else await createFolder(title, parentId || undefined)
-      await onSaved()
+      else createdId = await createFolder(title, parentId || undefined)
+      await onSaved(createdId)
       toast.success(folder ? "文件夹已更新" : "文件夹已创建")
       onClose()
     } catch (cause) {

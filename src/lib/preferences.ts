@@ -10,15 +10,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   density: "standard",
   iconMode: "favicon",
   showDomain: true,
-  collapsedSections: [],
   pinnedUrls: [],
   homeFolderId: "",
   fontScale: "m",
   cardScale: 1,
   newTab: true,
   onlineIcons: false,
-  activeFolderId: "",
-  folderLayout: "grid",
 }
 
 export function clampSettings(raw: unknown): AppSettings {
@@ -30,7 +27,6 @@ export function clampSettings(raw: unknown): AppSettings {
     density: ["compact", "standard", "loose"],
     iconMode: ["favicon", "none"],
     fontScale: ["s", "m", "l"],
-    folderLayout: ["grid", "list"],
   } as const
   for (const key of Object.keys(enums) as (keyof typeof enums)[]) {
     if ((enums[key] as readonly unknown[]).includes(value[key]))
@@ -38,7 +34,7 @@ export function clampSettings(raw: unknown): AppSettings {
   }
   for (const key of ["showDomain", "newTab", "onlineIcons"] as const)
     if (typeof value[key] === "boolean") result[key] = value[key]
-  // The old layout preference is ignored. Views now belong to the current tab.
+  // Legacy library layout, collapsed sections and folder selection are ignored.
   if (typeof value.homeFolderId === "string")
     result.homeFolderId = value.homeFolderId
   if (Array.isArray(value.pinnedUrls))
@@ -49,12 +45,6 @@ export function clampSettings(raw: unknown): AppSettings {
         )
       ),
     ]
-  if (typeof value.activeFolderId === "string")
-    result.activeFolderId = value.activeFolderId
-  if (Array.isArray(value.collapsedSections))
-    result.collapsedSections = value.collapsedSections.filter(
-      (x): x is string => typeof x === "string"
-    )
   if (typeof value.cardScale === "number" && Number.isFinite(value.cardScale))
     result.cardScale = Math.min(1.5, Math.max(0.75, value.cardScale))
   return result
@@ -63,14 +53,14 @@ export function clampSettings(raw: unknown): AppSettings {
 export function loadSettings() {
   return readDocument(
     STORAGE_KEYS.settings,
-    () => ({ ...DEFAULT_SETTINGS, collapsedSections: [] }),
+    () => ({ ...DEFAULT_SETTINGS, pinnedUrls: [] }),
     clampSettings
   )
 }
 export function saveSettings(patch: Partial<AppSettings>) {
   return updateDocument(
     STORAGE_KEYS.settings,
-    () => ({ ...DEFAULT_SETTINGS, collapsedSections: [] }),
+    () => ({ ...DEFAULT_SETTINGS, pinnedUrls: [] }),
     clampSettings,
     (current) => clampSettings({ ...current, ...patch })
   )

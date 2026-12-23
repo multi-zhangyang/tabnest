@@ -1,17 +1,13 @@
 import {
   lazy,
   Suspense,
-  useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
 } from "react"
-import type { CSSProperties } from "react"
 import {
   Bookmark,
-  Folder,
-  Search,
-  X,
   Plus,
   FolderPlus,
   Upload,
@@ -21,17 +17,10 @@ import {
   RotateCcw,
   Copy,
 } from "lucide-react"
-import {
-  BookmarkManagement,
-  SelectionTrigger,
-} from "@/components/bookmark-management"
+import { BookmarkManagement } from "@/components/bookmark-management"
 import { AppHeader } from "@/components/app-header"
-import { BookmarkGroups } from "@/components/bookmark-groups"
-import { BookmarkResults } from "@/components/bookmark-results"
 import { Launcher } from "@/components/launcher"
 import { LibraryDialogs } from "@/components/library-dialogs"
-import { SortMenu } from "@/components/sort-menu"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
@@ -46,8 +35,8 @@ import { useBookmarks } from "@/hooks/use-bookmarks"
 import { useBookmarkSearch } from "@/hooks/use-bookmark-search"
 import { useLibraryActions } from "@/hooks/use-library-actions"
 import { useStartupReveal } from "@/hooks/use-startup-reveal"
-import { defaultFolderId } from "@/lib/bookmarks"
-import { descendants, rootFolder } from "@/lib/folders"
+import { defaultFolderId, sortItems } from "@/lib/bookmarks"
+import { homeBookmarks } from "@/lib/shortcuts"
 import { loadPendingOperations } from "@/lib/operations"
 import { toast } from "sonner"
 
@@ -77,7 +66,6 @@ export default function App() {
     retry,
   } = useBookmarks()
   useStartupReveal(!loading && settingsReady)
-  const [libraryOpen, setLibraryOpen] = useState(false)
   const [utility, setUtility] = useState<
     "settings" | "stats" | "recovery" | "duplicates" | null
   >(null)
@@ -110,127 +98,77 @@ export default function App() {
     items,
     folders,
     settings.sort,
-    library.actions.open,
     clicks,
     recent
   )
-  const defaultRoot = rootFolder(folders, defaultFolderId(folders))
-  const home = !libraryOpen && !search.active
-  const activeRoot = libraryOpen
-    ? rootFolder(folders, settings.activeFolderId) || defaultRoot
-    : folders.find(
-        (folder) => folder.id === settings.homeFolderId && !folder.readOnly
-      ) || defaultRoot
-  const showGroups = !search.active && libraryOpen
-  const [located, setLocated] = useState("")
-  function locateFolder(id: string) {
-    setUtility(null)
-    setLibraryOpen(true)
-    patchSettings({
-      activeFolderId: id,
-      collapsedSections: settings.collapsedSections.filter(
-        (value) => value !== id
-      ),
-    })
-    setLocated(id)
-    search.clear()
-  }
-  useEffect(() => {
-    if (!located || !showGroups) return
-    const frame = requestAnimationFrame(() => {
-      const element = [
-        ...document.querySelectorAll<HTMLElement>("[data-folder-id]"),
-      ].find((element) => element.dataset.folderId === located)
-      element?.scrollIntoView({ block: "nearest" })
-      element?.focus({ preventScroll: true })
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [located, showGroups, settings.activeFolderId])
-  const manageableItems = useMemo(() => {
+  const active = folders.find((folder) => folder.id === settings.homeFolderId)
+  const destinationId = active?.id ?? defaultFolderId(folders)
+  const destination =
+    active ?? folders.find((folder) => folder.id === destinationId)
+  const writable = !!destination && !destination.readOnly && !loading && !error
+  const current = useMemo(() => {
     if (search.active) return search.pageResults
-    if (!showGroups || !activeRoot) return items
-    const ids = descendants(folders, activeRoot.id)
-    return items.filter((item) => ids.has(item.parentId || ""))
+    const source = active
+      ? (groups.find((group) => group.id === active.id)?.items ?? [])
+      : items
+    const ordered =
+      settings.sort === "name" ? sortItems(source, "name") : source
+    return active ? ordered : homeBookmarks(ordered, settings.pinnedUrls)
   }, [
     search.active,
     search.pageResults,
-    showGroups,
-    activeRoot,
-    folders,
+    active,
+    groups,
     items,
+    settings.sort,
+    settings.pinnedUrls,
   ])
-  const viewStyle = { "--card-scale": settings.cardScale } as CSSProperties
-  const onMoved = useCallback(async () => {
-    patchSettings({ sort: "default" })
+
+  function switchFolder(homeFolderId: string) {
+    search.clear()
+    if (homeFolderId !== settings.homeFolderId)
+      void patchSettings({ homeFolderId })
+  }
+  const [focusRequest, setFocusRequest] = useState<{ id: string }>()
+  useLayoutEffect(() => {
+    if (!focusRequest) return
+    const tab = document.querySelector<HTMLElement>(
+      '.launcher-tabs [aria-selected="true"]'
+    )
+    if (tab?.dataset.folderId === focusRequest.id)
+      tab.focus({ preventScroll: true })
+  }, [focusRequest])
+  function locateFolder(id: string) {
+    setUtility(null)
+    switchFolder(id)
+    setFocusRequest({ id })
+  }
+  async function onMoved() {
+    if (settings.sort !== "default") await patchSettings({ sort: "default" })
     await reload()
-  }, [patchSettings, reload])
+  }
 
   return (
     <TooltipProvider delayDuration={350}>
       <BookmarkManagement
-        selectionEnabled={!home}
-        items={manageableItems}
+        scope={JSON.stringify([active?.id, search.pageQuery])}
+        items={current}
         folders={folders}
         onDelete={library.deleteMany}
         onMoved={onMoved}
       >
-        <div
-          data-home={home}
-          className="app-shell"
-          data-font-scale={settings.fontScale}
-          data-density={settings.density}
-          style={viewStyle}
-        >
+        <div className="app-shell" data-font-scale={settings.fontScale}>
           <AppHeader
-            home={home}
-            onNavigate={(toHome) => {
-              setLocated("")
-              setLibraryOpen(!toHome)
-              search.clear()
-              window.scrollTo({ top: 0, behavior: "instant" })
-            }}
-            search={search}
-            onAdd={() => library.add(activeRoot?.id)}
-            onNewFolder={() => library.editFolder({ parentId: activeRoot?.id })}
-            onStats={() => setUtility("stats")}
-            onSettings={() => setUtility("settings")}
-            writable={
-              !!activeRoot && !activeRoot.readOnly && !loading && !error
+            onAdd={() => library.add(destination?.id)}
+            onNewFolder={() =>
+              library.editFolder({ parentId: destination?.id })
             }
+            onSettings={() => setUtility("settings")}
+            writable={writable}
           />
           <main className="view-panel">
             <div className="main-content">
-              <h1 className="sr-only">
-                {home ? "新标签页" : search.active ? "搜索书签" : "书签库"}
-              </h1>
-              {!loading && search.active && (
-                <div className="collection-toolbar">
-                  <div className="collection-summary">
-                    <span>
-                      {search.duplicatesOnly ? "重复书签" : "搜索结果"}
-                    </span>
-                    <Badge variant="secondary">
-                      {search.pageResults.length}
-                    </Badge>
-                  </div>
-                  <div className="collection-actions">
-                    <SelectionTrigger />
-                    <SortMenu
-                      value={settings.sort}
-                      onChange={(sort) => patchSettings({ sort })}
-                    />
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={search.clear}
-                      aria-label="清空搜索"
-                    >
-                      <X data-icon="inline-start" />
-                      返回书签
-                    </Button>
-                  </div>
-                </div>
-              )}
+              <h1 className="sr-only">新标签页</h1>
               {loading ? (
                 <LoadingGrid />
               ) : error ? (
@@ -247,76 +185,20 @@ export default function App() {
                     </Button>
                   </EmptyContent>
                 </Empty>
-              ) : showGroups ? (
-                <BookmarkGroups
-                  groups={groups}
-                  folders={folders}
-                  settings={settings}
-                  clicks={clicks}
-                  onSettings={patchSettings}
-                  actions={library.actions}
-                  onFolderEdit={library.editFolder}
-                  onFolderDelete={library.deleteFolder}
-                  onOpenGroup={library.openGroup}
-                />
-              ) : search.active ? (
-                !search.pageResults.length && !search.pageFolders.length ? (
-                  <Empty className="empty-bookmarks">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <Search />
-                      </EmptyMedia>
-                      <EmptyTitle>
-                        {search.duplicatesOnly
-                          ? "没有重复书签"
-                          : "没有匹配的书签"}
-                      </EmptyTitle>
-                    </EmptyHeader>
-                  </Empty>
-                ) : (
-                  <>
-                    {!!search.pageFolders.length && (
-                      <div className="folder-results" aria-label="匹配的文件夹">
-                        {search.pageFolders.map((folder) => (
-                          <Button
-                            key={folder.id}
-                            variant="outline"
-                            size="sm"
-                            title={folder.path}
-                            onClick={() => locateFolder(folder.id)}
-                          >
-                            <Folder data-icon="inline-start" />
-                            <span className="truncate">{folder.path}</span>
-                          </Button>
-                        ))}
-                      </div>
-                    )}
-                    <BookmarkResults
-                      items={search.pageResults}
-                      folders={folders}
-                      settings={settings}
-                      clicks={clicks}
-                      actions={library.actions}
-                      query={search.pageQuery.trim()}
-                      selected={search.selected}
-                    />
-                  </>
-                )
               ) : (
                 <Launcher
-                  onLibrary={() => setLibraryOpen(true)}
-                  items={items}
+                  items={current}
+                  active={active}
                   groups={groups}
                   folders={folders}
                   settings={settings}
                   search={search}
                   clicks={clicks}
-                  actions={library.actions}
-                  onFolderChange={(homeFolderId) =>
-                    patchSettings({ homeFolderId })
-                  }
-                  onAdd={() => library.add(activeRoot?.id)}
-                  writable={!!activeRoot && !activeRoot.readOnly}
+                  library={library}
+                  onFolderChange={switchFolder}
+                  onSort={(sort) => patchSettings({ sort })}
+                  onAdd={() => library.add(destination?.id)}
+                  writable={writable}
                 />
               )}
             </div>
@@ -333,15 +215,16 @@ export default function App() {
                     id: "new",
                     label: "新建书签",
                     icon: Plus,
-                    run: () => library.add(activeRoot?.id),
-                    disabled: !activeRoot || activeRoot.readOnly,
+                    run: () => library.add(destination?.id),
+                    disabled: !writable,
                   },
                   {
                     id: "folder",
                     label: "新建文件夹",
                     icon: FolderPlus,
-                    run: () => library.editFolder({ parentId: activeRoot?.id }),
-                    disabled: !activeRoot || activeRoot.readOnly,
+                    run: () =>
+                      library.editFolder({ parentId: destination?.id }),
+                    disabled: !writable,
                   },
                   {
                     id: "import",
@@ -427,7 +310,12 @@ export default function App() {
               />
             )}
           </Suspense>
-          <LibraryDialogs library={library} folders={folders} reload={reload} />
+          <LibraryDialogs
+            onFolderCreated={locateFolder}
+            library={library}
+            folders={folders}
+            reload={reload}
+          />
         </div>
       </BookmarkManagement>
     </TooltipProvider>

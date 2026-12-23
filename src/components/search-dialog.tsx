@@ -1,5 +1,11 @@
 import { useMemo, useRef } from "react"
-import { ArrowDownLeft, ArrowUpRight, Folder, Search } from "lucide-react"
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Folder,
+  ListChecks,
+  Search,
+} from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import { Button } from "./ui/button"
 import {
@@ -20,6 +26,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Favicon } from "./favicon"
+import { useBookmarkManagement } from "./bookmark-management"
 import { Highlight } from "./bookmark-card"
 import type { BookmarkSearch } from "@/hooks/use-bookmark-search"
 import type { BookmarkItem, BookmarkFolder } from "@/lib/types"
@@ -60,7 +67,17 @@ export default function SearchDialog({
     [folders]
   )
   const tokens = queryTokens(search.query)
-  const commands = actions.filter((action) =>
+  const management = useBookmarkManagement()
+  const commands: SearchAction[] = [
+    ...actions,
+    {
+      id: "select",
+      label: "选择书签",
+      icon: ListChecks,
+      run: () => management?.start(),
+      disabled: management?.active,
+    },
+  ].filter((action) =>
     tokens.every((token) => action.label.toLocaleLowerCase().includes(token))
   )
   function choose(action: () => void) {

@@ -229,32 +229,31 @@ try {
       await clearSearch(page)
       stage = "folders"
       const zoneStart = performance.now()
-      await page.locator('[aria-label="书签库"]').click()
-      await page.waitForSelector(".section-bookmarks .bookmark-card")
+      await page.locator('[data-folder-id="f0"]').click()
+      await page.waitForSelector('[data-folder-id="f0"][aria-selected="true"]')
       await delay(120)
       const zonesMs = Math.round(performance.now() - zoneStart)
       const sectionDOM = await page.$$eval(
-        ".section-bookmarks .bookmark-card",
+        ".launcher-links .shortcut",
         (els) => els.length
       )
-      await page.evaluate(() =>
-        scrollTo(0, document.documentElement.scrollHeight)
-      )
-      await delay(200)
-      // Estimated folder heights converge as the final sections are measured.
-      await page.evaluate(() =>
-        scrollTo(0, document.documentElement.scrollHeight)
-      )
-      await page.waitForFunction(() =>
-        [
-          ...document.querySelectorAll(".section-bookmarks .bookmark-card"),
-        ].some((el) => {
-          const b = el.getBoundingClientRect()
-          return b.top >= 75 && b.bottom <= innerHeight + 1
-        })
+      await page.focus(".shortcut")
+      await page.keyboard.press("End")
+      await page.waitForFunction(
+        (last) => {
+          const el = document.activeElement,
+            b = el.getBoundingClientRect()
+          return (
+            el.dataset.bookmarkId === last &&
+            b.top >= 75 &&
+            b.bottom <= innerHeight + 1
+          )
+        },
+        {},
+        "b" + (Math.ceil(scenario.count / scenario.folders) - 1)
       )
       const bottomDOM = await page.$$eval(
-        ".section-bookmarks .bookmark-card",
+        ".launcher-links .shortcut",
         (els) => els.length
       )
       assert.ok(

@@ -1,7 +1,29 @@
-import { useId, useRef } from "react"
+import { useId, useMemo, useRef } from "react"
 import type { PointerEvent } from "react"
-import { BookOpen } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import {
+  Copy,
+  ExternalLink,
+  FolderInput,
+  FolderPlus,
+  Pencil,
+  Plus,
+  Trash2,
+  ListChecks,
+} from "lucide-react"
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuRadioGroup,
+  ContextMenuRadioItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu"
+import { useBookmarkManagement } from "./bookmark-management"
+import type { LibraryActions } from "@/hooks/use-library-actions"
+import { createLibraryIndex } from "@/lib/library-index"
 import { TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   Tooltip,
@@ -9,7 +31,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { FolderPicker } from "./folder-picker"
-import type { BookmarkFolder } from "@/lib/types"
+import type { BookmarkFolder, BookmarkGroup, SortKey } from "@/lib/types"
 
 function FolderArt({ color }: { color: number }) {
   const id = useId()
@@ -96,21 +118,46 @@ function useDockMotion() {
 
 export function FolderDock({
   folders,
+  groups,
   active,
   width,
   onFolderChange,
-  onLibrary,
+  library,
+  filtering,
+  sort,
+  onSort,
 }: {
   folders: BookmarkFolder[]
+  groups: BookmarkGroup[]
   active?: BookmarkFolder
   width: number
   onFolderChange: (id: string) => void
-  onLibrary: () => void
+  library: LibraryActions
+  filtering: boolean
+  sort: SortKey
+  onSort: (value: SortKey) => void
 }) {
   const motion = useDockMotion()
-  const limit = Math.min(8, Math.max(1, Math.floor((width - 202) / 82)))
-  const visible = folders.slice(0, limit)
+  const management = useBookmarkManagement()
+  const index = useMemo(
+    () => createLibraryIndex(folders, groups),
+    [folders, groups]
+  )
+  // Empty user folders are valid destinations. Empty system roots remain searchable.
+  const available = useMemo(
+    () =>
+      folders.filter(
+        (folder) =>
+          !folder.root ||
+          index.byGroup.get(folder.id)?.items.length ||
+          active?.id === folder.id
+      ),
+    [folders, index, active]
+  )
+  const limit = Math.min(9, Math.max(1, Math.floor((width - 127) / 82)))
+  const visible = available.slice(0, limit)
   if (active && !visible.includes(active)) visible[visible.length - 1] = active
+  const dragTarget = management?.drop
   return (
     <nav className="folder-dock" aria-label="书签导航" {...motion}>
       <TabsList
@@ -118,60 +165,183 @@ export function FolderDock({
         className="launcher-tabs"
         aria-label="首页文件夹"
       >
-        <TabsTrigger value="all">
-          <span className="dock-symbol" aria-hidden="true">
-            <span className="dock-art all-apps">
-              <i />
-              <i />
-              <i />
-              <i />
-            </span>
-          </span>
-          <span>全部</span>
-        </TabsTrigger>
-        {visible.map((folder) => (
-          <TabsTrigger key={folder.id} value={"folder-" + folder.id}>
-            <Tooltip delayDuration={420} disableHoverableContent>
-              <TooltipTrigger asChild>
-                <span className="dock-item">
-                  <span className="dock-symbol">
-                    <FolderArt color={folders.indexOf(folder) % 6} />
-                  </span>
-                  <span className="truncate">{folder.title}</span>
+        <ContextMenu>
+          <ContextMenuTrigger className="dock-target">
+            <TabsTrigger
+              value="all"
+              data-folder-id=""
+              onClick={filtering ? () => onFolderChange("") : undefined}
+            >
+              <span className="dock-symbol" aria-hidden="true">
+                <span className="dock-art all-apps">
+                  <i />
+                  <i />
+                  <i />
+                  <i />
                 </span>
-              </TooltipTrigger>
-              <TooltipContent
-                className="dock-tooltip"
-                sideOffset={17}
+              </span>
+              <span>全部</span>
+            </TabsTrigger>
+          </ContextMenuTrigger>
+          <ContextMenuContent collisionPadding={12}>
+            <ContextMenuLabel>书签排序</ContextMenuLabel>
+            <ContextMenuRadioGroup
+              value={sort}
+              onValueChange={(value) => onSort(value as SortKey)}
+            >
+              <ContextMenuRadioItem value="default">
+                浏览器顺序
+              </ContextMenuRadioItem>
+              <ContextMenuRadioItem value="name">按名称</ContextMenuRadioItem>
+            </ContextMenuRadioGroup>
+            <ContextMenuSeparator />
+            <ContextMenuGroup>
+              <ContextMenuItem onSelect={management?.start}>
+                <ListChecks />
+                选择书签
+              </ContextMenuItem>
+            </ContextMenuGroup>
+          </ContextMenuContent>
+        </ContextMenu>
+        {visible.map((folder) => {
+          const editable = !folder.root && !folder.readOnly
+          const hasItems = !!index.counts.get(folder.id)
+          return (
+            <ContextMenu key={folder.id}>
+              <ContextMenuTrigger className="dock-target">
+                <TabsTrigger
+                  value={"folder-" + folder.id}
+                  data-folder-id={folder.id}
+                  data-drop={dragTarget === folder.id || undefined}
+                  onDragOver={(event) =>
+                    management?.dragOver(event, folder.id, folder.readOnly)
+                  }
+                  onDragLeave={(event) => {
+                    if (
+                      !event.currentTarget.contains(
+                        event.relatedTarget as Node | null
+                      )
+                    )
+                      management?.dragLeave()
+                  }}
+                  onDrop={(event) =>
+                    management?.dropOn(
+                      event,
+                      { parentId: folder.id },
+                      folder.readOnly
+                    )
+                  }
+                >
+                  <Tooltip delayDuration={420} disableHoverableContent>
+                    <TooltipTrigger asChild>
+                      <span className="dock-item">
+                        <span className="dock-symbol">
+                          <FolderArt color={available.indexOf(folder) % 6} />
+                        </span>
+                        <span className="truncate">{folder.title}</span>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent
+                      className="dock-tooltip"
+                      sideOffset={17}
+                      collisionPadding={12}
+                    >
+                      {folder.path}
+                    </TooltipContent>
+                  </Tooltip>
+                </TabsTrigger>
+              </ContextMenuTrigger>
+              <ContextMenuContent
                 collisionPadding={12}
+                className="folder-actions"
+                aria-label={folder.title + "文件夹操作"}
               >
-                {folder.path}
-              </TooltipContent>
-            </Tooltip>
-          </TabsTrigger>
-        ))}
+                <ContextMenuLabel className="max-w-60 truncate">
+                  {folder.path}
+                </ContextMenuLabel>
+                {!folder.readOnly && (
+                  <>
+                    <ContextMenuGroup>
+                      <ContextMenuItem onSelect={() => library.add(folder.id)}>
+                        <Plus />
+                        新建书签
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        onSelect={() =>
+                          library.editFolder({ parentId: folder.id })
+                        }
+                      >
+                        <FolderPlus />
+                        新建子文件夹
+                      </ContextMenuItem>
+                    </ContextMenuGroup>
+                    <ContextMenuSeparator />
+                  </>
+                )}
+                <ContextMenuGroup>
+                  <ContextMenuItem
+                    disabled={!hasItems}
+                    onSelect={() => library.openGroup(index.collect(folder.id))}
+                  >
+                    <ExternalLink />
+                    全部打开
+                  </ContextMenuItem>
+                  <ContextMenuItem
+                    disabled={!hasItems}
+                    onSelect={() =>
+                      library.actions.copy(
+                        index
+                          .collect(folder.id)
+                          .map((item) => item.url)
+                          .join("\n")
+                      )
+                    }
+                  >
+                    <Copy />
+                    复制全部网址
+                  </ContextMenuItem>
+                </ContextMenuGroup>
+                {editable && (
+                  <>
+                    <ContextMenuSeparator />
+                    <ContextMenuGroup>
+                      <ContextMenuItem
+                        onSelect={() => library.editFolder({ folder })}
+                      >
+                        <Pencil />
+                        重命名
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        onSelect={() =>
+                          library.editFolder({ folder, moving: true })
+                        }
+                      >
+                        <FolderInput />
+                        移动文件夹
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        variant="destructive"
+                        onSelect={() => library.deleteFolder(folder)}
+                      >
+                        <Trash2 />
+                        删除文件夹
+                      </ContextMenuItem>
+                    </ContextMenuGroup>
+                  </>
+                )}
+              </ContextMenuContent>
+            </ContextMenu>
+          )
+        })}
       </TabsList>
-      {folders.length > visible.length && (
+      {available.length > visible.length && (
         <FolderPicker
           folders={folders}
-          value={active?.id || ""}
+          value={filtering ? "" : active?.id || ""}
           onChange={onFolderChange}
           browse
         />
       )}
-      <Button
-        variant="ghost"
-        className="library-trigger"
-        onClick={onLibrary}
-        aria-label="书签库"
-      >
-        <span className="dock-symbol">
-          <span className="dock-art library-art">
-            <BookOpen />
-          </span>
-        </span>
-        书签库
-      </Button>
     </nav>
   )
 }

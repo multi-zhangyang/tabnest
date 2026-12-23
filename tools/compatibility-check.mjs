@@ -165,26 +165,28 @@ try {
   )
   await wait('!document.querySelector(".search-dialog")')
   const modeFrames = await evaluate(`(async()=>{
-    const panel=document.querySelector('.view-panel'),frames=[];
+    const panel=document.querySelector('.view-panel'),launcher=panel.querySelector('.launcher'),frames=[];
     let running=true;
     const sample=()=>{
       const rect=panel.getBoundingClientRect();
-      frames.push({top:rect.top,height:rect.height,opacity:Number(getComputedStyle(panel).opacity),trees:panel.querySelectorAll('.main-content').length,content:panel.querySelector('.shortcut')?'home':'zones',switching:!!panel.dataset.switching});
+      frames.push({top:rect.top,height:rect.height,opacity:Number(getComputedStyle(panel).opacity),trees:panel.querySelectorAll('.main-content').length,same:panel.querySelector(".launcher")===launcher,folder:panel.querySelector('.launcher-tabs [aria-selected="true"]')?.dataset.folderId});
       if(running)requestAnimationFrame(sample);
     };
     sample();
-    document.querySelector('[aria-label="书签库"]').click();
+    document.querySelector('.launcher-tabs [data-folder-id]:not([data-folder-id=""])').focus();
     await new Promise(r=>setTimeout(r,650));
     running=false;
     return frames;
   })()`)
-  assert.equal(modeFrames[0].content, "home")
-  assert.equal(modeFrames.at(-1).content, "zones")
-  assert.ok(modeFrames.every(f=>f.trees===1))
+  assert.equal(modeFrames[0].folder, "")
+  assert.ok(modeFrames.at(-1).folder)
+  assert.ok(modeFrames.every((f) => f.trees === 1 && f.same))
   const nativeChecks=[]
   if(native){
-    await evaluate(`document.querySelector('[aria-label="返回首页"]').click()`)
-    await wait('!document.querySelector(".view-panel").inert && !!document.querySelector(".shortcut")')
+    await evaluate(`document.querySelector('[data-folder-id=""]').focus()`)
+    await wait(
+      '!!document.querySelector(\'[data-folder-id=""][aria-selected="true"]\') && !!document.querySelector(".shortcut")'
+    )
     const applicationUrl=await evaluate('location.href')
     const setMode=async(newTab)=>{
       await evaluate(`(async()=>{const key='tabnest:settings',old=(await chrome.storage.local.get(key))[key];await chrome.storage.local.set({[key]:{schemaVersion:1,revision:(old?.revision||0)+1,updatedAt:new Date().toISOString(),data:{...old?.data,newTab:${newTab}}}})})()`)
@@ -236,7 +238,7 @@ try {
       native ? "native-mv3-load-and-bookmark-events" : "homepage-render",
       "local-pinyin-search",
       "centered-dialog",
-      "single-tree-library-navigation",
+      "single-tree-dock-navigation",
       ...nativeChecks,
     ],
     modeFrames: modeFrames.length,

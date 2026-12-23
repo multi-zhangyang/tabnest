@@ -1,10 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react"
-import type { KeyboardEvent } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { sortItems } from "@/lib/bookmarks"
-import { indexBookmarkUrls } from "@/lib/bookmark-index"
 import { searchLibrary, warmSearch } from "@/lib/search-service"
-import { isComposing, openTarget } from "@/lib/navigation"
-import type { OpenTarget } from "@/lib/navigation"
 import type { BookmarkFolder, BookmarkItem, SortKey } from "@/lib/types"
 import { recentBookmarks } from "@/lib/recent"
 import type { RecentOpen } from "@/lib/recent"
@@ -14,151 +10,93 @@ export function useBookmarkSearch(
   items: BookmarkItem[],
   folders: BookmarkFolder[],
   sort: SortKey,
-  onOpen: (item: BookmarkItem, target?: OpenTarget) => void,
   clicks: Record<string, number> = {},
   recent: RecentOpen[] = []
 ) {
   const [query, setQuery] = useState("")
-  const [pageQuery, setPageQuery] = useState("")
   const [paletteOpen, setPaletteOpen] = useState(false)
-  const [matches, setMatches] = useState(items)
-  const [folderResults, setFolderResults] = useState<BookmarkFolder[]>([])
-  const [pending, setPending] = useState(false)
-  const [pageResults, setPageResults] = useState(items)
-  const [pageFolders, setPageFolders] = useState<BookmarkFolder[]>([])
-  const [duplicatesOnly, setDuplicatesOnly] = useState(false)
-  const [selection, setSelection] = useState(-1)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const [matches, setMatches] = useState<{
+    query: string
+    items: BookmarkItem[]
+    folders: BookmarkFolder[]
+  }>({ query: "", items: [], folders: [] })
+  // The open palette can have a different query from the results underneath it.
+  const [page, setPage] = useState<{
+    query: string
+    items: BookmarkItem[]
+  } | null>(null)
+  const pageQuery = page?.query ?? ""
   const queryActive = !!query.trim()
+  const pending = queryActive && matches.query !== query
   const rankedClicks = queryActive ? clicks : undefined
   const rankedRecent = queryActive ? recent : undefined
-  const previousScroll = useRef(0)
-  useEffect(() => { if (paletteOpen) return retainCompute() }, [paletteOpen])
+  useEffect(() => {
+    if (paletteOpen) return retainCompute()
+  }, [paletteOpen])
   useEffect(() => {
     if (!paletteOpen || (!items.length && !folders.length)) return
     void warmSearch(items, folders).catch(() => {})
   }, [items, folders, paletteOpen])
   useEffect(() => {
     let current = true
-    void Promise.resolve().then(() => {
-      if (current) setPending(!!query.trim())
-    })
+    function finish(result: {
+      items: BookmarkItem[]
+      folders: BookmarkFolder[]
+    }) {
+      if (!current) return
+      setMatches({ query, ...result })
+      setPage((previous) =>
+        previous?.query === query ? { query, items: result.items } : previous
+      )
+    }
     void searchLibrary(items, folders, query, rankedClicks, rankedRecent)
-      .then((results) => {
-        if (current) {
-          setMatches(results.items)
-          setFolderResults(results.folders)
-          setPending(false)
-        }
-      })
-      .catch(() => {
-        if (current) {
-          setMatches([])
-          setPending(false)
-        }
-      })
+      .then(finish)
+      .catch(() => finish({ items: [], folders: [] }))
     return () => {
       current = false
     }
   }, [items, folders, query, rankedClicks, rankedRecent])
-  const results = useMemo(() => {
-    const duplicateIds = duplicatesOnly
-      ? new Set(
-          [...indexBookmarkUrls(items).values()]
-            .filter((matches) => matches.length > 1)
-            .flatMap((matches) => matches.map((item) => item.id))
-        )
-      : null
-    const source = query.trim() ? matches : items
-    const found = duplicateIds
-      ? source.filter((item) => duplicateIds.has(item.id))
-      : source
-    return sort === "name" || !query.trim() ? sortItems(found, sort) : found
-  }, [items, matches, sort, query, duplicatesOnly])
+  const results = useMemo(
+    () =>
+      sort === "name" && queryActive
+        ? sortItems(matches.items, sort)
+        : matches.items,
+    [matches, sort, queryActive]
+  )
   const recentResults = useMemo(
     () => recentBookmarks(items, recent),
     [items, recent]
   )
-  const selected = Math.min(selection, results.length - 1)
-  useEffect(() => {
-    if (paletteOpen || pending || query !== pageQuery) return
-    void Promise.resolve().then(() => {
-      setPageResults(results)
-      setPageFolders(folderResults)
-    })
-  }, [paletteOpen, pending, results, folderResults, query, pageQuery])
-  const active = !!pageQuery.trim() || duplicatesOnly
+  const active = !!page
+  const pageResults = useMemo(
+    () =>
+      !page ? [] : sort === "name" ? sortItems(page.items, sort) : page.items,
+    [page, sort]
+  )
   function clear() {
-    if (pageQuery) {
-      const top = previousScroll.current
-      let attempts = 0
-      const restore = () => {
-        if (
-          document.documentElement.scrollHeight - innerHeight < top &&
-          ++attempts < 30
-        )
-          requestAnimationFrame(restore)
-        else window.scrollTo({ top, behavior: "instant" })
-      }
-      requestAnimationFrame(restore)
-    }
     setQuery("")
-    setPageQuery("")
-    setDuplicatesOnly(false)
-    setSelection(-1)
+    setPage(null)
   }
   useEffect(() => {
     const shortcut = (event: globalThis.KeyboardEvent) => {
       if (
-        (event.ctrlKey || event.metaKey) &&
-        event.key.toLowerCase() === "k" &&
-        !document.querySelector('[role="dialog"], [role="alertdialog"]')
-      ) {
+        event.isComposing ||
+        event.defaultPrevented ||
+        document.querySelector(
+          '[role="dialog"], [role="alertdialog"], [role="menu"], .management-bar'
+        )
+      )
+        return
+      if (event.key === "Escape" && active) clear()
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault()
         setPaletteOpen(true)
       }
     }
-    window.addEventListener("keydown", shortcut)
-    return () => window.removeEventListener("keydown", shortcut)
-  }, [])
-  useEffect(() => {
-    if (active && selected >= 0)
-      document
-        .querySelector('[data-selected="true"]')
-        ?.scrollIntoView({ block: "nearest" })
-  }, [active, selected])
-  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (isComposing(event.nativeEvent)) return
-    if (event.key === "Escape") {
-      clear()
-      inputRef.current?.blur()
-      return
-    }
-    if (!active || !results.length) return
-    if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-      event.preventDefault()
-      setSelection(
-        event.key === "Home"
-          ? 0
-          : event.key === "End"
-            ? results.length - 1
-            : event.key === "ArrowDown"
-              ? (selected + 1) % results.length
-              : selected <= 0
-                ? results.length - 1
-                : selected - 1
-      )
-    }
-    if (event.key === "Enter") {
-      event.preventDefault()
-      onOpen(
-        results[Math.max(0, selected)],
-        event.ctrlKey || event.metaKey || event.shiftKey
-          ? openTarget(event)
-          : undefined
-      )
-    }
-  }
+    // A passive site preview must not consume Escape before the results can close.
+    window.addEventListener("keydown", shortcut, true)
+    return () => window.removeEventListener("keydown", shortcut, true)
+  }, [active])
   return {
     query,
     pageQuery,
@@ -173,37 +111,16 @@ export function useBookmarkSearch(
       setPaletteOpen(false)
     },
     showAll: () => {
-      if (!pageQuery) previousScroll.current = scrollY
-      setPageQuery(query)
-      setPageResults(results)
-      setPageFolders(folderResults)
+      setPage({ query, items: matches.items })
       setPaletteOpen(false)
-      setSelection(-1)
-      requestAnimationFrame(() =>
-        window.scrollTo({ top: 0, behavior: "instant" })
-      )
     },
     pageResults,
-    pageFolders,
     active,
-    duplicatesOnly,
     results,
     recentResults,
-    folderResults,
-    selected,
-    inputRef,
+    folderResults: queryActive && !pending ? matches.folders : [],
     clear,
-    onKeyDown,
-    change: (value: string) => {
-      setQuery(value)
-      setPending(!!value.trim())
-      setSelection(-1)
-    },
-    showDuplicates: () => {
-      setQuery("")
-      setDuplicatesOnly(true)
-      setSelection(-1)
-    },
+    change: setQuery,
   }
 }
 

@@ -235,10 +235,6 @@ async function restorePreferences(
     await saveSettings({
       ...settings,
       homeFolderId: ids.get(settings.homeFolderId) || "",
-      activeFolderId: ids.get(settings.activeFolderId) || "",
-      collapsedSections: settings.collapsedSections.flatMap((id) =>
-        ids.has(id) ? [ids.get(id)!] : []
-      ),
     })
     saveTheme(theme)
     if (typeof window !== "undefined")
@@ -454,7 +450,7 @@ async function executeRecoveryPlan(plan: ImportPlan, parentId: string | undefine
     try {
       if (clicks) await mergeClicks(clicks)
       if (recent) await mergeRecent(recent)
-      if (settings) await saveSettings({ ...settings, activeFolderId: "", homeFolderId: "", collapsedSections: [] })
+      if (settings) await saveSettings({ ...settings, homeFolderId: "" })
       if (theme) { saveTheme(theme); window.dispatchEvent(new Event("tabnest:theme")) }
     } catch (cause) { throw new AppError("partial-write", "恢复未全部完成", { cause }) }
   }

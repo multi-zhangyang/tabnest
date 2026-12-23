@@ -12,7 +12,7 @@ try {
   const url = `chrome-extension://${id}/index.html`
   const setup = await browser.newPage()
   await setup.goto(url)
-  await setup.waitForSelector('.launcher')
+  await setup.waitForSelector(".launcher")
   await setup.evaluate(async () => {
     await chrome.bookmarks.create({
       parentId: "1",
@@ -71,11 +71,12 @@ try {
       )
     const visible = frames.filter((f) => f.phase === "ready" && f.bounds)
     assert.ok(
-      visible.length > 0 && visible.every((f) =>
-        ["x", "y", "width", "height"].every(
-          (k) => Math.abs(f.bounds[k] - visible[0].bounds[k]) < 0.1
-        )
-      ),
+      visible.length > 0 &&
+        visible.every((f) =>
+          ["x", "y", "width", "height"].every(
+            (k) => Math.abs(f.bounds[k] - visible[0].bounds[k]) < 0.1
+          )
+        ),
       "Geometry shifted during startup reveal"
     )
     checks.push({
@@ -85,21 +86,36 @@ try {
     })
     await page.close()
   }
-  // The library is local to its tab. Old persisted layouts always open the homepage.
-  for (const layout of ["zones","heat"]) {
-    currentSample=layout
-    await setup.evaluate(async layout => {
-      await chrome.storage.local.set({"tabnest:settings": {schemaVersion:1,revision:1,updatedAt:new Date().toISOString(),data:{layout}}})
-    },layout)
-    currentPage=await browser.newPage()
+  // Persisted legacy layouts always open in the same launcher.
+  for (const layout of ["zones", "heat"]) {
+    currentSample = layout
+    await setup.evaluate(async (layout) => {
+      await chrome.storage.local.set({
+        "tabnest:settings": {
+          schemaVersion: 1,
+          revision: 1,
+          updatedAt: new Date().toISOString(),
+          data: { layout },
+        },
+      })
+    }, layout)
+    currentPage = await browser.newPage()
     await currentPage.goto(url)
     await currentPage.waitForSelector(".shortcut")
-    await currentPage.locator('[aria-label="书签库"]').click()
-    await currentPage.waitForSelector('.section-board')
+    assert.equal(
+      await currentPage.$('.section-board, [aria-label="书签库"]'),
+      null
+    )
+    await currentPage
+      .locator('.launcher-tabs [data-folder-id]:not([data-folder-id=""])')
+      .click()
+    await currentPage.waitForSelector(
+      '.launcher-tabs [aria-selected="true"]:not([data-folder-id=""])'
+    )
     await setup.bringToFront()
-    assert.ok(await setup.$('.launcher'))
+    assert.ok(await setup.$(".launcher"))
     await currentPage.close()
-    checks.push({name:"legacy-layout-independent-tab",layout})
+    checks.push({ name: "legacy-layout-single-launcher", layout })
   }
   assert.deepEqual(errors, [])
   await mkdir("artifacts", { recursive: true })

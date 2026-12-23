@@ -14,11 +14,9 @@ try{
  while(Date.now()-started<duration){
   rounds++
   await page.bringToFront()
-  await page.evaluate((round)=>{
-   const selector=round%2?'[aria-label="书签库"]':'[aria-label="返回首页"]'
-   document.querySelector(selector).click()
-  },rounds)
-  await page.waitForFunction(()=>!document.querySelector('.view-panel')?.inert)
+  const selector=rounds%2?'[data-folder-id]:not([data-folder-id=""])':'[data-folder-id=""]'
+  await page.locator(selector).click()
+  await page.waitForSelector(selector+'[aria-selected="true"]')
   await page.evaluate(async(round)=>{
    const nodes=(await chrome.bookmarks.search({url:'https://soak.test/0'}))
    if(nodes.length)await chrome.bookmarks.update(nodes[0].id,{title:`站点 ${round}`})
@@ -26,12 +24,12 @@ try{
   },rounds)
   await second.bringToFront()
   await second.waitForFunction(async(round)=>(await chrome.storage.local.get('tabnest:clicks'))['tabnest:clicks']?.data['https://soak.test/0']===round,{},rounds)
-  if(rounds%5===0){await second.reload();await second.waitForSelector('.shortcut, .section-card')}
+  if(rounds%5===0){await second.reload();await second.waitForSelector('.shortcut')}
   if(rounds%10===0){await page.reload();await page.waitForSelector('.launcher')}
   checks.push({round:rounds,elapsedMs:Date.now()-started})
   if(rounds%10===0)console.log(JSON.stringify(checks.at(-1)))
   await new Promise(r=>setTimeout(r,Math.min(15000,Math.max(1,duration-(Date.now()-started)))))
  }
  assert.deepEqual(errors,[])
- await writeFile('artifacts/soak-check.json',JSON.stringify({browser:await browser.version(),elapsedMs:Date.now()-started,requestedMs:duration,rounds,checks,errors,scope:'real MV3 two-tab repeated modes, native updates, persistence, reload; actual OS sleep and browser process restart are separate checks'},null,2))
+  await writeFile('artifacts/soak-check.json',JSON.stringify({browser:await browser.version(),elapsedMs:Date.now()-started,requestedMs:duration,rounds,checks,errors,scope:'real MV3 two-tab repeated folder selection, native updates, persistence, reload; actual OS sleep and browser process restart are separate checks'},null,2))
 }finally{await browser.close()}

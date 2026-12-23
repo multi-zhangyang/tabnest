@@ -9,7 +9,7 @@ import {
   useState,
 } from "react"
 import type { DragEvent, ReactNode } from "react"
-import { CheckCheck, FolderInput, ListChecks, Trash2, X } from "lucide-react"
+import { CheckCheck, FolderInput, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -27,6 +27,7 @@ import type { MoveTarget } from "@/lib/batch-bookmarks"
 import { moveBookmarks } from "@/lib/batch-bookmarks"
 
 function useManagementState(
+  scope: string,
   items: BookmarkItem[],
   folders: BookmarkFolder[],
   onMoved: () => Promise<void>,
@@ -51,9 +52,16 @@ function useManagementState(
   )
   const clear = useCallback(() => {
     setActive(false)
+    setMoving(false)
     setIds(new Set())
   }, [])
+  const [previousScope, setPreviousScope] = useState(scope)
+  if (scope !== previousScope || (ids.size > 0 && !selected.length)) {
+    setPreviousScope(scope)
+    clear()
+  }
   useEffect(() => {
+    if (!active) return
     const escape = (event: KeyboardEvent) => {
       if (
         event.key === "Escape" &&
@@ -61,13 +69,12 @@ function useManagementState(
           '[role="dialog"], [role="alertdialog"], [role="menu"]'
         )
       ) {
-        setActive(false)
-        setIds(new Set())
+        clear()
       }
     }
     window.addEventListener("keydown", escape)
     return () => window.removeEventListener("keydown", escape)
-  }, [])
+  }, [active, clear])
   return useMemo(() => {
     function toggle(item: BookmarkItem) {
       if (item.readOnly || busy) return
@@ -87,7 +94,6 @@ function useManagementState(
         await moveBookmarks(items, target)
         await onMoved()
         clear()
-        setMoving(false)
         toast.success("书签已移动")
       } finally {
         operation.current = false
@@ -140,6 +146,7 @@ function useManagementState(
       move,
       drop,
       dragStart,
+      dragLeave: () => setDrop(""),
       dragOver,
       dropOn,
       dragEnd: () => {
@@ -147,6 +154,13 @@ function useManagementState(
         setDrop("")
       },
       start: () => setActive(true),
+      moveOne: (item: BookmarkItem) => {
+        if (item.readOnly || busy) return
+        setIds(new Set([item.id]))
+        setTarget("")
+        setError("")
+        setMoving(true)
+      },
       selectAll: () =>
         setIds(new Set(items.filter((i) => !i.readOnly).map((i) => i.id))),
       remove: () => onDelete(selected),
@@ -173,7 +187,7 @@ const Context = createContext<Management | null>(null)
 export const useBookmarkManagement = () => useContext(Context)
 
 export function BookmarkManagement({
-  selectionEnabled,
+  scope,
   items,
   folders,
   onMoved,
@@ -185,72 +199,19 @@ export function BookmarkManagement({
   onMoved: () => Promise<void>
   onDelete: (items: BookmarkItem[]) => void
   children: ReactNode
-  selectionEnabled: boolean
+  scope: string
 }) {
-  const value = useManagementState(items, folders, onMoved, onDelete)
-  const { clear } = value
-  useEffect(() => {
-    if (!selectionEnabled) clear()
-  }, [selectionEnabled, clear])
+  const value = useManagementState(scope, items, folders, onMoved, onDelete)
   return (
     <Context.Provider value={value}>
       {children}
-      {value.active && (
-        <section className="management-bar" aria-label="书签选择">
-          <div
-            className="flex flex-wrap items-center gap-2"
-            role="toolbar"
-            aria-label="批量书签操作"
-          >
-            <span aria-live="polite">已选 {value.selected.length}</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={value.selectAll}
-              disabled={value.busy}
-            >
-              <CheckCheck data-icon="inline-start" />
-              全选
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!value.selected.length || value.busy}
-              onClick={() => {
-                value.setTarget("")
-                value.setError("")
-                value.setMoving(true)
-              }}
-            >
-              <FolderInput data-icon="inline-start" />
-              移动
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!value.selected.length || value.busy}
-              onClick={value.remove}
-            >
-              <Trash2 data-icon="inline-start" />
-              删除
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="退出多选"
-              disabled={value.busy}
-              onClick={value.clear}
-            >
-              <X />
-            </Button>
-          </div>
-        </section>
-      )}
       {value.moving && (
         <EditorDialog
           title={`移动 ${value.selected.length} 个书签`}
           busy={value.busy}
-          onClose={() => value.setMoving(false)}
+          onClose={() =>
+            value.active ? value.setMoving(false) : value.clear()
+          }
           submitLabel="移动"
           submitDisabled={!value.target || !value.selected.length}
           onSubmit={async () => {
@@ -281,24 +242,62 @@ export function BookmarkManagement({
       )}
       <Toaster
         position="bottom-center"
-        offset={value.active ? 104 : 24}
-        mobileOffset={value.active ? 144 : 24}
+        offset="calc(clamp(24px, 5.1dvh, 62px) + 100px)"
+        mobileOffset={112}
       />
     </Context.Provider>
   )
 }
-export function SelectionTrigger() {
-  const management = useBookmarkManagement()
+export function SelectionBar() {
+  const value = useBookmarkManagement()
+  if (!value?.active) return null
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label="选择书签"
-      aria-pressed={management?.active}
-      onClick={management?.start}
-    >
-      <ListChecks />
-    </Button>
+    <section className="management-bar" aria-label="书签选择">
+      <div role="toolbar" aria-label="批量书签操作">
+        <span aria-live="polite">已选 {value.selected.length}</span>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={value.selectAll}
+          disabled={value.busy}
+        >
+          <CheckCheck data-icon="inline-start" />
+          全选
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={!value.selected.length || value.busy}
+          onClick={() => {
+            value.setTarget("")
+            value.setError("")
+            value.setMoving(true)
+          }}
+        >
+          <FolderInput data-icon="inline-start" />
+          移动
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={!value.selected.length || value.busy}
+          className="remove-selection"
+          onClick={value.remove}
+        >
+          <Trash2 data-icon="inline-start" />
+          删除
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="退出多选"
+          disabled={value.busy}
+          onClick={value.clear}
+        >
+          <X />
+        </Button>
+      </div>
+    </section>
   )
 }
 export function BookmarkCheckbox({ item }: { item: BookmarkItem }) {

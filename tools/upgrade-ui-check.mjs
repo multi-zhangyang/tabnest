@@ -1,11 +1,7 @@
 import assert from "node:assert/strict"
 import { writeFile } from "node:fs/promises"
 import { launchBrowser, servePreview, openPreview } from "./runtime.mjs"
-import {
-  openSearch,
-  showSearchResults,
-  clearSearch,
-} from "./search-helpers.mjs"
+import { openSearch, showSearchResults } from "./search-helpers.mjs"
 const preview = await servePreview(),
   browser = await launchBrowser(),
   checks = [],
@@ -25,12 +21,20 @@ try {
       }))
     )
   const before = await rectangles()
-  await page.evaluate(()=>{window.open=()=>null})
-  await page.click(".shortcut",{button:"middle"})
-  await page.waitForFunction(()=>Number(document.querySelector(".shortcut").dataset.clicks)===75)
-  await page.reload({waitUntil:"networkidle0"})
-  assert.deepEqual(await rectangles(), before, "usage must never move shortcuts")
-  checks.push({name:"stable-shortcuts-across-opens"})
+  await page.evaluate(() => {
+    window.open = () => null
+  })
+  await page.click(".shortcut", { button: "middle" })
+  await page.waitForFunction(
+    () => Number(document.querySelector(".shortcut").dataset.clicks) === 75
+  )
+  await page.reload({ waitUntil: "networkidle0" })
+  assert.deepEqual(
+    await rectangles(),
+    before,
+    "usage must never move shortcuts"
+  )
+  checks.push({ name: "stable-shortcuts-across-opens" })
   await openSearch(page, "blbl")
   assert.equal(
     await page.$$eval('[data-value^="bookmark:"]', (es) => es.length),
@@ -92,19 +96,23 @@ try {
       if (width === 1280)
         await page.screenshot({ path: `artifacts/upgrade-search-${theme}.png` })
       await page.keyboard.press("Escape")
-      await page.locator('[aria-label="书签库"]').click()
+      await page.locator('[data-folder-id="demo-常用"]').click()
+      await page.waitForSelector(
+        '[data-folder-id="demo-常用"][aria-selected="true"]'
+      )
       await delay(300)
-      if (width >= 1280) {
-        const cols = await page.$eval(
-          ".section-board",
-          (e) => getComputedStyle(e).gridTemplateColumns.split(" ").length
+      assert.ok(await page.$(".launcher-links .shortcut"))
+      assert.equal(await page.$(".section-board"), null)
+      assert.ok(
+        await page.$eval(
+          ".folder-dock",
+          (el) => el.getBoundingClientRect().right <= innerWidth
         )
-        assert.equal(cols, 3, "desktop sections require three columns")
-      }
+      )
       await page.screenshot({
-        path: `artifacts/upgrade-zones-${theme}-${width}.png`,
+        path: `artifacts/upgrade-folder-${theme}-${width}.png`,
       })
-      await page.locator('[aria-label="返回首页"]').click()
+      await page.locator('[data-folder-id=""]').click()
       checks.push({ name: "responsive-materials", theme, width, height })
     }
   await page.setViewport({ width: 1440, height: 900 })
@@ -119,16 +127,27 @@ try {
     )
   )
   await page.emulateMediaFeatures([])
-  await page.locator('[aria-label="书签库"]').click()
+  await page.locator('[data-folder-id="demo-开发工具"]').click()
   await page.setViewport({ width: 390, height: 500 })
-  await delay(350)
-  await page.evaluate(() => scrollTo(0, 100))
-  const scroll = await page.evaluate(() => scrollY)
-  assert.equal(scroll, 100)
+  await page.waitForSelector('[data-bookmark-id="d1"]')
   await showSearchResults(page, "github")
-  await clearSearch(page)
-  await delay(200)
-  assert.equal(await page.evaluate(() => scrollY), scroll)
+  await page.waitForSelector('.search-results [data-bookmark-id="b1"]')
+  assert.ok(await page.$('[data-folder-id=""][aria-selected="true"]'))
+  await page.hover('.search-results [data-bookmark-id="b1"]')
+  await page.waitForSelector(".shortcut-tooltip")
+  assert.ok(
+    await page.$eval(".shortcut-tooltip", (el) =>
+      el.textContent.includes("书签栏 / 常用")
+    )
+  )
+  await page.keyboard.press("Escape")
+  await page.waitForSelector(".search-results", { hidden: true })
+  await page.mouse.move(0, 0)
+  await page.waitForSelector('[data-bookmark-id="d1"]')
+  assert.equal(await page.evaluate(() => scrollY), 0)
+  assert.ok(
+    await page.$('[data-folder-id="demo-开发工具"][aria-selected="true"]')
+  )
   checks.push({ name: "reduced-motion-and-search-return" })
   await page.setViewport({ width: 1440, height: 900 })
   await page.locator('[aria-label="外观与偏好"]').click()

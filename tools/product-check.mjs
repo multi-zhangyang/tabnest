@@ -165,12 +165,16 @@ try {
     )
     checks.push(`native-open-${target}`)
   }
-  await page.locator('[aria-label="书签库"]').click()
+  const selectBookmarks = async () => {
+    await openSearch(page, "选择书签")
+    await page.locator('[data-value="action:select"]').click()
+    await page.waitForSelector(".management-bar")
+  }
   await page.evaluate(({ items, target }) => {
     const transfer = new DataTransfer()
     const source = document.querySelector(`[data-bookmark-id="${items[0].id}"]`)
     const destination = document.querySelector(
-      `[data-folder-id="${target}"] .section-card`
+      `[data-folder-id="${target}"]`
     )
     source.dispatchEvent(
       new DragEvent("dragstart", { bubbles: true, dataTransfer: transfer })
@@ -203,7 +207,7 @@ try {
   )
   assert.deepEqual(await titles(fixture.target), ["Alpha"])
   checks.push("native-cross-folder-drag")
-  await page.locator('[aria-label="选择书签"]').click()
+  await selectBookmarks()
   await page.locator('[aria-label="选择 Beta"]').click()
   await page.locator('[aria-label="选择 Gamma"]').click()
   assert.equal(
@@ -235,12 +239,14 @@ try {
   await page.waitForSelector('[role="dialog"]', { hidden: true })
   assert.deepEqual(await titles(fixture.target), ["Alpha", "Beta", "Gamma"])
   checks.push("native-batch-move-and-a11y")
-  await page.locator('[aria-label="选择书签"]').click()
+  await page.click('[data-folder-id=""]', { button: "right" })
+  await click("选择书签", '[role="menuitem"]')
   await page.locator('[aria-label="选择 Alpha"]').click()
   await page.locator('[aria-label="选择 Beta"]').click()
   await click("删除", ".management-bar button")
   await click("删除", '[role="alertdialog"] button')
   await page.waitForSelector('[role="alertdialog"]', { hidden: true })
+  await page.waitForSelector(".management-bar", { hidden: true })
   assert.deepEqual(await titles(fixture.target), ["Gamma"])
   await page.reload({ waitUntil: "networkidle0" })
   await page.locator('[aria-label="外观与偏好"]').click()
@@ -265,7 +271,7 @@ try {
     ),
     true
   )
-  checks.push("folder-search-locates-section")
+  checks.push("folder-search-focuses-dock")
   const reorder = async (title, anchorTitle, after) => {
     await page.evaluate(
       ({ title, anchorTitle, after }) => {
@@ -372,14 +378,34 @@ try {
       .data,
     tree: await chrome.bookmarks.getTree(),
   }))
-  assert.notEqual(restored.settings.activeFolderId, fixture.target)
+  assert.equal(backup.preferences.settings.homeFolderId, fixture.target)
+  assert.ok(restored.settings.homeFolderId)
+  assert.notEqual(restored.settings.homeFolderId, fixture.target)
+  assert.deepEqual(await titles(restored.settings.homeFolderId), [
+    "Alpha",
+    "Beta",
+    "Gamma",
+  ])
   assert.equal(restored.clicks["https://example.com/alpha"], 5)
+  const countBookmarks = (nodes) =>
+    nodes.reduce(
+      (sum, node) => sum + (node.url ? 1 : countBookmarks(node.children || [])),
+      0
+    )
   assert.equal(
-    await page.$$eval(".section-bookmarks .bookmark-card", (els) => els.length),
+    countBookmarks(restored.tree),
     backup.groups.reduce((sum, group) => sum + group.items.length, 0) * 2
   )
+  await page.waitForSelector(
+    '[data-folder-id="' +
+      restored.settings.homeFolderId +
+      '"][aria-selected="true"]'
+  )
   checks.push("complete-backup-native-export-import-remaps-folder-preferences")
-  await page.locator('[aria-label="返回首页"]').click()
+  await page.locator('[data-folder-id=""]').click()
+  await page.waitForFunction(
+    () => document.querySelectorAll(".shortcut").length === 4
+  )
   await delay(300)
   const positions = () =>
     page.$$eval(".shortcut", (els) =>
@@ -396,13 +422,15 @@ try {
   await delay(300)
   assert.deepEqual(await positions(), beforeReload)
   checks.push("homepage-positions-persist-across-new-page")
-  await page.locator('[aria-label="书签库"]').click()
   await page.setViewport({ width: 320, height: 640 })
   await delay(300)
-  await page.locator('[aria-label="选择书签"]').click()
+  await selectBookmarks()
   await click("全选", ".management-bar button")
   const bar = await page.$eval(".management-bar", (el) => {
     const r = el.getBoundingClientRect()
+    const last = el.querySelector("button:last-child").getBoundingClientRect()
+    if (last.right > r.right || last.bottom > r.bottom)
+      throw new Error("Selection controls clipped")
     return { left: r.left, right: r.right, bottom: r.bottom }
   })
   assert.ok(bar.left >= 0 && bar.right <= 320 && bar.bottom <= 640)
@@ -427,7 +455,7 @@ try {
   await page.setViewport({ width: 1440, height: 900 })
   await page.locator('[aria-label="退出多选"]').click()
   await mkdir("artifacts", { recursive: true })
-  await page.screenshot({ path: "artifacts/product-sections.png" })
+  await page.screenshot({ path: "artifacts/product-dock.png" })
   assert.deepEqual(errors, [])
   await writeFile(
     "artifacts/product-check.json",

@@ -73,7 +73,7 @@ async function startProbe() {
   await page.evaluate(() => {
     const elements = [
       ...document.querySelectorAll(
-        ".app-header, .main-content, .launcher-links, .section-slot, .bookmark-card"
+        ".app-header, .main-content, .launcher-links, .folder-dock, .bookmark-card"
       ),
     ]
     const bounds = (el) => {
@@ -191,8 +191,9 @@ async function headerOverlays(prefix) {
     await clickLabel("外观与偏好")
     await modalBehavior()
   })
-  if(await page.$('[aria-label="统计"]')) await checkOverlay(`${prefix}/stats`, async () => {
-    await clickLabel("统计")
+  await checkOverlay(`${prefix}/stats`, async () => {
+    await openSearch(page, "统计")
+    await page.locator('[data-value="action:stats"]').click()
     await modalBehavior()
   })
 }
@@ -227,38 +228,48 @@ async function journeys(prefix) {
 }
 
 async function scrollReachability(prefix, count) {
-  assert.equal(await page.$$eval(".bookmark-card", (els) => els.length), count)
-  await page.evaluate(() => {
-    document.activeElement?.blur()
-    scrollTo(0, 0)
-  })
-  await page.mouse.move(12, 250)
+  const ids = () =>
+    page.$$eval(".shortcut", (els) => els.map((el) => el.dataset.bookmarkId))
+  const first = await ids()
+  assert.ok(first.length > 0 && first.length < count)
+  await page.hover(".launch-stage")
   await page.mouse.wheel({ deltaY: 560 })
-  await page.waitForFunction(() => scrollY > 100)
-  await delay()
-  await page.keyboard.press("End")
-  await page.waitForFunction(
-    () =>
-      Math.abs(scrollY + innerHeight - document.documentElement.scrollHeight) <=
-      1
+  await page.waitForSelector(
+    '.launch-pages [aria-current][aria-label^="第 2 页"]'
   )
-  // Let Chrome finish its native keyboard-scroll animation before reversing it.
-  await delay(300)
-  assert.ok(
-    await page.evaluate(() =>
-      [...document.querySelectorAll(".bookmark-card")].some((el) => {
-        const rect = el.getBoundingClientRect()
-        return rect.bottom > 150 && rect.top < innerHeight
+  const seen = [...first]
+  while (seen.length < count) {
+    const next = await ids()
+    assert.ok(next.length > 0 && next.every((id) => !seen.includes(id)))
+    seen.push(...next)
+    if (seen.length < count) await clickLabel("下一页书签")
+  }
+  assert.equal(new Set(seen).size, count)
+  await page.focus(".shortcut")
+  for (const [key, id] of [
+    ["End", seen.at(-1)],
+    ["Home", first[0]],
+    ["PageDown", seen[first.length]],
+    ["PageUp", first[0]],
+  ]) {
+    await page.keyboard.press(key)
+    await page.waitForFunction(
+      (id) => document.activeElement.dataset.bookmarkId === id,
+      {},
+      id
+    )
+    assert.ok(
+      await page.evaluate(() => {
+        const r = document.activeElement.getBoundingClientRect()
+        return (
+          scrollY === 0 &&
+          r.top >= 0 &&
+          r.bottom <=
+            document.querySelector(".folder-dock").getBoundingClientRect().top
+        )
       })
-    ),
-    "Last screen must contain reachable bookmarks"
-  )
-  await page.keyboard.press("Home")
-  await page.waitForFunction(() => scrollY === 0)
-  await delay(300)
-  await page.keyboard.press("PageDown")
-  await page.waitForFunction(() => scrollY > 100)
-  await delay(300)
+    )
+  }
   checks.push({ name: `${prefix}/wheel-keyboard-end-home`, count })
 }
 
@@ -290,25 +301,24 @@ try {
   await seedPreview(180)
   await headerOverlays("home")
   await journeys("home")
-  {
-    const layout = "zones"
-    await clickLabel("书签库")
-    await delay(350)
-    await page.evaluate(() => scrollTo(0, 0))
-    await headerOverlays(`${layout}/top`)
-    {
-      await checkOverlay("zones/folder-menu", async () => {
-        await clickLabel("AI-Space文件夹操作")
-        await page.waitForSelector('[role="menu"]')
-      })
-    }
-    await page.evaluate(() => scrollTo(0, 420))
-    await headerOverlays(`${layout}/middle`)
-    await journeys(`${layout}/middle`)
-    await scrollReachability(layout, 180)
-  }
+  await scrollReachability("home", 180)
+  await page.click('[data-folder-id="folder-ai"]')
+  await page.waitForSelector(
+    '[data-folder-id="folder-ai"][aria-selected="true"]'
+  )
+  await delay(350)
+  await headerOverlays("folder/first")
+  await checkOverlay("folder/menu", async () => {
+    await page.click('[data-folder-id="folder-ai"]', { button: "right" })
+    await page.waitForSelector('[role="menu"]')
+  })
+  await scrollReachability("folder", 36)
+  await clickLabel("下一页书签")
+  await delay(350)
+  await headerOverlays("folder/last")
+  await journeys("folder/last")
 
-  // Keyboard search must reveal results without hiding them behind the sticky header.
+  // Keyboard search must keep the highlighted command in view.
   await openSearch(page, "scroll")
   await page.keyboard.press("ArrowDown")
   await delay()
@@ -328,7 +338,6 @@ try {
       { name: "prefers-reduced-motion", value: "reduce" },
     ])
     await delay(350)
-    await page.evaluate(() => scrollTo(0, 300))
     await headerOverlays(`width-${width}`)
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth),
@@ -365,16 +374,14 @@ try {
   await page.waitForSelector(".shortcut")
   await headerOverlays("extension/home")
   await journeys("extension/home")
-  await clickLabel("书签库")
-  await page.waitForFunction(()=>document.querySelectorAll(".bookmark-card").length===180)
-  {
-    const layout = "zones"
-    await delay(350)
-    await page.evaluate(() => scrollTo(0, 420))
-    await headerOverlays(`extension/${layout}`)
-    await journeys(`extension/${layout}`)
-    await scrollReachability(`extension/${layout}`, 180)
-  }
+  await page.click('.launcher-tabs [data-folder-id]:not([data-folder-id=""])')
+  await page.waitForSelector(
+    '.launcher-tabs [aria-selected="true"]:not([data-folder-id=""])'
+  )
+  await delay(350)
+  await headerOverlays("extension/folder")
+  await journeys("extension/folder")
+  await scrollReachability("extension/folder", 180)
   assert.deepEqual(errors, [])
   console.log(
     JSON.stringify({

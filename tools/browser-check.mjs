@@ -4,7 +4,7 @@ import { AxePuppeteer } from "@axe-core/puppeteer"
 import assert from "node:assert/strict"
 import { mkdir, writeFile } from "node:fs/promises"
 import { sectionFixture } from "./section-fixture.mjs"
-import { showSearchResults } from "./search-helpers.mjs"
+import { openSearch, showSearchResults } from "./search-helpers.mjs"
 
 const preview = await servePreview()
 const browser = await launchBrowser()
@@ -40,10 +40,6 @@ try {
   }
   const aria = async (label) => {
     await page.locator(`[aria-label="${label}"]`).click()
-    if (label === "返回首页" || label === "书签库")
-      await page.waitForFunction(
-        () => !document.querySelector(".view-panel").inert
-      )
     await delay(180)
   }
   const toggleTheme = async () => {
@@ -250,7 +246,15 @@ try {
   await click('[role="dialog"] button', "保存")
   await page.waitForFunction(() => !document.querySelector('[role="dialog"]'))
   await page.reload({ waitUntil: "networkidle0" })
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("tabnest:demo-bookmarks:v2")).data.groups.flatMap(g=>g.items).length),25)
+  assert.equal(
+    await page.evaluate(
+      () =>
+        JSON.parse(
+          localStorage.getItem("tabnest:demo-bookmarks:v2")
+        ).data.groups.flatMap((g) => g.items).length
+    ),
+    25
+  )
   await showSearchResults(page, "Refactor test")
   await page.waitForFunction(
     () => document.querySelectorAll(".bookmark-card").length === 1
@@ -283,9 +287,15 @@ try {
     await page.evaluate(() => document.body.textContent.includes("最近添加")),
     false
   )
-  assert.equal(await page.$$eval('.launcher-tabs [role="tab"]',els=>els.length),6)
-  await aria("书签库")
-  await aria("统计")
+  assert.equal(
+    await page.$$eval('.launcher-tabs [role="tab"]', (els) => els.length),
+    6
+  )
+  const stats = async () => {
+    await openSearch(page, "统计")
+    await page.locator('[data-value="action:stats"]').click()
+  }
+  await stats()
   await page.waitForSelector(".stats-view")
   const statsAccessibility = await new AxePuppeteer(page, axe.source)
     .withTags(["wcag2a", "wcag2aa"])
@@ -303,13 +313,14 @@ try {
   )
   await shot("statistics")
   await page.keyboard.press("Escape")
-  await page.waitForSelector(".section-board")
-  assert.equal(
-    await page.$$eval(".section-bookmarks .bookmark-card", (els) => els.length),
-    24
+  await page.waitForSelector(".stats-dialog", { hidden: true })
+  assert.equal(await page.$('.section-board, [aria-label="书签库"]'), null)
+  assert.equal(await page.$$eval(".shortcut", (els) => els.length), 24)
+  await page.click('[data-folder-id="demo-开发工具"]')
+  await page.waitForSelector(
+    '[data-folder-id="demo-开发工具"][aria-selected="true"]'
   )
-  assert.equal(await page.$(".folder-sidebar"), null)
-  assert.equal(await page.$(".shortcut"), null)
+  assert.ok(await page.$('[data-bookmark-id="d1"]'))
   await shot("groups")
   const folderAccessibility = await new AxePuppeteer(page, axe.source)
     .withTags(["wcag2a", "wcag2aa"])
@@ -357,15 +368,13 @@ try {
   await page.type("#folder-title", "验收文件夹")
   await click('[role="dialog"] button', "保存")
   await page.waitForFunction(() => !document.querySelector('[role="dialog"]'))
-  await aria("书签库")
-  assert.ok(
-    await page.evaluate(() =>
-      [...document.querySelectorAll(".section-slot")].some((el) =>
-        el.textContent.includes("验收文件夹")
-      )
-    )
+  const selectedFolder = '.launcher-tabs [aria-selected="true"]'
+  await page.waitForSelector(".launch-blank")
+  assert.equal(
+    await page.$eval(selectedFolder, (el) => el.textContent),
+    "验收文件夹"
   )
-  await aria("验收文件夹文件夹操作")
+  await page.click(selectedFolder, { button: "right" })
   await click('[role="menuitem"]', "重命名")
   await page.$eval("#folder-title", (el) => {
     el.focus()
@@ -374,20 +383,26 @@ try {
   await page.keyboard.type("验收重命名")
   await click('[role="dialog"] button', "保存")
   await page.waitForFunction(() => !document.querySelector('[role="dialog"]'))
-  await aria("验收重命名文件夹操作")
+  assert.equal(
+    await page.$eval(selectedFolder, (el) => el.textContent),
+    "验收重命名"
+  )
+  await page.click(selectedFolder, { button: "right" })
   await click('[role="menuitem"]', "移动文件夹")
   await page.click("#folder-parent")
   await click("[cmdk-item]", "书签栏 / 开发工具")
   await click('[role="dialog"] button', "保存")
   await page.waitForFunction(() => !document.querySelector('[role="dialog"]'))
   assert.equal(
-    await page.$eval(
-      '[aria-label$="验收重命名文件夹"] .section-path',
-      (el) => el.textContent
+    await page.evaluate(
+      () =>
+        JSON.parse(
+          localStorage.getItem("tabnest:demo-bookmarks:v2")
+        ).data.folders.find((f) => f.title === "验收重命名")?.path
     ),
-    "书签栏 / 开发工具"
+    "书签栏 / 开发工具 / 验收重命名"
   )
-  await aria("验收重命名文件夹操作")
+  await page.click(selectedFolder, { button: "right" })
   await click('[role="menuitem"]', "删除文件夹")
   await click('[role="alertdialog"] button', "删除")
   await page.waitForFunction(
@@ -444,7 +459,7 @@ try {
     originalItems: 24,
     totalItems: 48,
   })
-  await aria("统计")
+  await stats()
   await page.waitForSelector(".metric-grid button")
   await page.click(".metric-grid button")
   await page.waitForSelector(".duplicates-dialog")
@@ -491,7 +506,7 @@ try {
   const bulk = await geometry()
   assert.equal(bulk.count, 32)
   assert.equal(bulk.overlaps, 0)
-  assert.equal(bulk.verticalOverflow,0)
+  assert.equal(bulk.verticalOverflow, 0)
   assert.deepEqual(bulk.outOfCanvas, [])
   assert.deepEqual(bulk.contentOverflows, [])
   await aria("下一页书签")
@@ -502,10 +517,13 @@ try {
     () => document.querySelectorAll(".bookmark-card").length === 1
   )
   assert.ok(await page.$('[data-bookmark-id="bulk-179"]'))
+  await page.keyboard.press("Escape")
+  await page.waitForSelector('[data-bookmark-id="bulk-32"]')
+  assert.equal(await page.$(".search-results"), null)
   const fixture = sectionFixture()
   await page.evaluate((fixture) => {
     localStorage.setItem("tabnest:demo-bookmarks:v2", JSON.stringify(fixture))
-    // Old directory selections and tree collapse state must not hide the new board.
+    // Ignore legacy library state while preserving the underlying folders.
     localStorage.setItem(
       "tabnest:settings",
       JSON.stringify({
@@ -517,115 +535,75 @@ try {
     )
   }, fixture)
   await page.reload({ waitUntil: "networkidle0" })
-  await aria("书签库")
-  await page.waitForSelector('.section-board[data-layout="grid"]')
-  assert.equal(await page.$$eval(".section-slot", (els) => els.length), 5)
-  assert.equal(await page.$(".folder-sidebar"), null)
-  assert.equal(await page.$(".shortcut"), null)
+  const dock = (id) => '[data-folder-id="' + id + '"]'
+  const shortcuts = () =>
+    page.$$eval(".shortcut", (els) => els.map((el) => el.dataset.bookmarkId))
+  await page.waitForSelector(dock("") + '[aria-selected="true"]')
   assert.equal(
-    await page.evaluate(() => document.body.textContent.includes("所有文件夹")),
-    false
+    await page.$('.section-board, .folder-sidebar, [aria-label="书签库"]'),
+    null
   )
-  const displayedGroups = await page.$$eval(".section-slot", (sections) =>
-    sections.map((section) => ({
-      id: section.dataset.folderId,
-      items: [...section.querySelectorAll(".bookmark-card")].map(
-        (item) => item.dataset.bookmarkId
-      ),
-    }))
+  assert.equal(
+    await page.$$eval(".launcher-tabs [role=tab]", (els) => els.length),
+    6
   )
-  assert.deepEqual(
-    displayedGroups,
-    fixture.groups
-      .filter((group) => group.items.length)
-      .map((group) => ({
-        id: group.id,
-        items: group.items.map((item) => item.id),
-      }))
+  const allIds = fixture.groups.flatMap((group) =>
+    group.items.map((item) => item.id)
   )
-  const sectionGeometry = async () => {
-    await delay(350)
-    return page.evaluate(() => {
-      const rects = [...document.querySelectorAll(".section-card")].map((el) =>
-        el.getBoundingClientRect()
-      )
-      let overlaps = 0
-      rects.forEach((a, i) =>
-        rects.slice(i + 1).forEach((b) => {
-          if (
-            Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
-            Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
-          )
-            overlaps++
-        })
-      )
-      const overflows = [
-        ...document.querySelectorAll(".section-bookmarks .bookmark-card"),
-      ]
-        .filter((el) => {
-          const box = el.getBoundingClientRect()
-          const section = el.closest(".section-card").getBoundingClientRect()
-          return (
-            box.left < section.left ||
-            box.right > section.right ||
-            box.bottom > section.bottom ||
-            [
-              ...el.querySelectorAll(
-                ".bookmark-copy, .site-icon, .bookmark-title, .bookmark-domain"
-              ),
-            ].some((child) => {
-              const b = child.getBoundingClientRect()
-              return (
-                b.left < box.left - 1 ||
-                b.right > box.right + 1 ||
-                b.top < box.top - 1 ||
-                b.bottom > box.bottom + 1
-              )
-            })
-          )
-        })
-        .map((el) => el.dataset.bookmarkId)
-      return {
-        overlaps,
-        overflows,
-        invisibleTitles: [
-          ...document.querySelectorAll(".section-bookmarks .bookmark-title"),
-        ]
-          .filter(
-            (el) =>
-              el.getBoundingClientRect().width < 1 ||
-              el.getBoundingClientRect().height < 1
-          )
-          .map((el) => el.textContent),
-        horizontalOverflow: Math.max(
-          0,
-          document.documentElement.scrollWidth - innerWidth
-        ),
-        count: document.querySelectorAll(".section-bookmarks .bookmark-card")
-          .length,
-      }
-    })
+  const firstPage = await shortcuts()
+  await aria("下一页书签")
+  assert.deepEqual([...firstPage, ...(await shortcuts())], allIds)
+  for (const group of fixture.groups.filter((group) => group.items.length)) {
+    await page.click(dock(group.id))
+    await page.waitForSelector(dock(group.id) + '[aria-selected="true"]')
+    assert.deepEqual(
+      await shortcuts(),
+      group.items.map((item) => item.id)
+    )
   }
+  await page.click(dock("folder-ai"))
+  await page.waitForSelector(dock("folder-ai") + '[aria-selected="true"]')
   for (const [width, height, name] of [
-    [1920, 1000, "sections-wide"],
-    [1440, 900, "sections-dark"],
-    [1024, 768, "sections-laptop"],
-    [390, 844, "sections-mobile"],
-    [320, 700, "sections-small"],
+    [1920, 1000, "folders-wide"],
+    [1440, 900, "folders-dark"],
+    [1024, 768, "folders-laptop"],
+    [390, 844, "folders-mobile"],
+    [320, 700, "folders-small"],
   ]) {
     await page.setViewport({ width, height, deviceScaleFactor: 1 })
-    const result = await sectionGeometry()
+    const result = await geometry()
     assert.equal(result.overlaps, 0, name)
     assert.equal(result.horizontalOverflow, 0, name)
-    assert.deepEqual(result.overflows, [], name)
-    assert.deepEqual(result.invisibleTitles, [], name)
-    assert.equal(result.count, 37, name)
+    assert.deepEqual(result.outOfCanvas, [], name)
+    assert.deepEqual(result.contentOverflows, [], name)
+    const visible = await shortcuts()
+    if (visible.length < 10) {
+      await aria("下一页书签")
+      visible.push(...(await shortcuts()))
+      await aria("上一页书签")
+    }
+    assert.deepEqual(
+      visible,
+      fixture.groups
+        .find((g) => g.id === "folder-ai")
+        .items.map((item) => item.id),
+      name
+    )
+    assert.ok(
+      await page.$$eval(".bookmark-title", (els) =>
+        els.every((el) => el.offsetWidth > 0 && el.offsetHeight > 0)
+      )
+    )
+    assert.equal(
+      await page.$eval(selectedFolder, (el) => el.dataset.folderId),
+      "folder-ai"
+    )
     checks.push({ name, ...result })
     await shot(name)
   }
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 })
   await toggleTheme()
-  await shot("sections-light")
+  await shot("folders-light")
   const sectionAccessibility = await new AxePuppeteer(page, axe.source)
     .withTags(["wcag2a", "wcag2aa"])
     .analyze()
@@ -635,52 +613,39 @@ try {
     JSON.stringify(sectionAccessibility.violations)
   )
   await toggleTheme()
-  await aria("文件夹列表")
-  assert.equal((await sectionGeometry()).overlaps, 0)
-  assert.deepEqual((await sectionGeometry()).overflows, [])
-  await shot("sections-list")
-  const beforeCollapse = await page.$eval(
-    '[data-folder-id="folder-ai"] .section-card',
-    (el) => el.offsetHeight
-  )
-  await aria("收起文件夹 AI-Space")
   await page.reload({ waitUntil: "networkidle0" })
-  await aria("书签库")
-  await page.waitForSelector('.section-board[data-layout="list"]')
   assert.equal(
-    await page.$$eval(
-      '[data-folder-id="folder-ai"] .bookmark-card',
-      (els) => els.length
-    ),
-    0
+    await page.$eval(selectedFolder, (el) => el.dataset.folderId),
+    "folder-ai"
   )
-  assert.ok(
-    (await page.$eval(
-      '[data-folder-id="folder-ai"] .section-card',
-      (el) => el.offsetHeight
-    )) <
-      beforeCollapse / 2
+  assert.equal((await shortcuts()).length, 10)
+  await page.click(dock(""), { button: "right" })
+  await click('[role="menuitemradio"]', "按名称")
+  const byName = fixture.groups
+    .find((group) => group.id === "folder-ai")
+    .items.toSorted((a, b) => a.title.localeCompare(b.title, "zh-CN"))
+  assert.deepEqual(
+    await shortcuts(),
+    byName.map((item) => item.id)
   )
-  assert.equal((await sectionGeometry()).overlaps, 0)
-  await aria("展开文件夹 AI-Space")
-  await aria("文件夹网格")
-  await page
-    .locator('.section-toolbar [role="tab"][data-state="inactive"]')
-    .click()
-  await page.waitForSelector(".section-empty")
+  await page.click(dock(""), { button: "right" })
+  await click('[role="menuitemradio"]', "浏览器顺序")
+  await openSearch(page, "其他书签")
+  await page.locator('[data-value="folder:native-other"]').click()
+  await page.waitForSelector(".launch-blank")
+  await page.waitForSelector(dock("native-other") + ":focus")
   assert.equal(await page.$(".bookmark-card"), null)
-  await page
-    .locator('.section-toolbar [role="tab"][data-state="inactive"]')
-    .click()
-  assert.equal((await sectionGeometry()).count, 37)
+  await page.click(dock(""))
+  await page.waitForSelector('[data-bookmark-id="native-bar-0"]')
+  assert.deepEqual(await shortcuts(), firstPage)
   checks.push({
-    name: "section-hierarchy-and-preferences",
+    name: "dock-hierarchy-and-preferences",
     directBookmarks: 11,
     childFolders: 4,
     noDuplicates: true,
-    collapsePersists: true,
-    oldHeatPreferenceMigrates: true,
-    rootTabs: true,
+    selectedFolderPersists: true,
+    oldLayoutIgnored: true,
+    emptyRootAccessible: true,
   })
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 })
   await page.evaluate(() =>
@@ -736,7 +701,7 @@ try {
       "edit",
       "delete",
       "persistence",
-      "two-view-navigation",
+      "single-launcher-folder-navigation",
       "compact-search-results",
       "stats",
       "groups",

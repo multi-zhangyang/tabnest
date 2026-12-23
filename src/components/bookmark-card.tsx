@@ -5,7 +5,8 @@ import {
   ArrowUp,
   Copy,
   ExternalLink,
-  MousePointer2,
+  FolderInput,
+  ListChecks,
   Pencil,
   Pin,
   PinOff,
@@ -20,22 +21,13 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu"
 import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card"
-import {
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
 } from "@/components/ui/hover-card"
-import { Badge } from "@/components/ui/badge"
 import { Favicon } from "@/components/favicon"
 import { domainOf, safeUrl } from "@/lib/urls"
 import { brandOf } from "@/lib/brands"
-import { cn } from "@/lib/utils"
 import { openTarget } from "@/lib/navigation"
 import type { OpenTarget } from "@/lib/navigation"
 import { BookmarkCheckbox, useBookmarkManagement } from "./bookmark-management"
@@ -83,17 +75,15 @@ export const BookmarkCard = memo(function BookmarkCard({
   item,
   settings,
   actions,
-  shortcut = false,
+  reorder = false,
   query = "",
-  selected = false,
   count = 0,
 }: {
   item: BookmarkItem
   settings: AppSettings
   actions: BookmarkActions
-  shortcut?: boolean
+  reorder?: boolean
   query?: string
-  selected?: boolean
   count?: number
 }) {
   const navigableUrl = safeUrl(item.url)
@@ -114,7 +104,9 @@ export const BookmarkCard = memo(function BookmarkCard({
     <div
       className="bookmark-cell"
       data-item-id={item.id}
-      data-checked={management?.selectedIds.has(item.id) || undefined}
+      data-checked={
+        (management?.active && management.selectedIds.has(item.id)) || undefined
+      }
       data-drop={management?.drop === item.id || undefined}
     >
       <ContextMenu onOpenChange={() => setPreviewOpen(false)}>
@@ -132,7 +124,7 @@ export const BookmarkCard = memo(function BookmarkCard({
             )
               setPreviewOpen(open)
           }}
-          openDelay={shortcut ? 650 : 350}
+          openDelay={650}
           closeDelay={100}
         >
           <ContextMenuTrigger asChild>
@@ -160,63 +152,56 @@ export const BookmarkCard = memo(function BookmarkCard({
                 data-bookmark-id={item.id}
                 data-clicks={count}
                 data-tone={brand.tone}
-                data-selected={selected || undefined}
                 data-pinned={pinned || undefined}
                 onBlur={() => setPreviewOpen(false)}
-                className={cn("bookmark-card", shortcut && "shortcut")}
-                draggable={!shortcut && !item.readOnly}
+                className="bookmark-card shortcut"
+                draggable={!item.readOnly}
                 onDragStart={(event) => {
                   setPreviewOpen(false)
                   management?.dragStart(event, item)
                 }}
                 onDragEnd={() => management?.dragEnd()}
                 onDragOver={(event) => {
-                  if (!shortcut)
+                  if (reorder)
                     management?.dragOver(event, item.id, item.readOnly)
+                }}
+                onDragLeave={(event) => {
+                  if (
+                    !event.currentTarget.contains(
+                      event.relatedTarget as Node | null
+                    )
+                  )
+                    management?.dragLeave()
                 }}
                 onDrop={(event) => {
                   const bounds = event.currentTarget.getBoundingClientRect()
-                  const list =
-                    event.currentTarget.closest<HTMLElement>(".section-board")
-                      ?.dataset.layout === "list"
-                  if (!shortcut && item.parentId)
+                  if (reorder && item.parentId)
                     management?.dropOn(
                       event,
                       {
                         parentId: item.parentId,
                         anchorId: item.id,
-                        after: list
-                          ? event.clientY > bounds.top + bounds.height / 2
-                          : event.clientX > bounds.left + bounds.width / 2,
+                        after: event.clientX > bounds.left + bounds.width / 2,
                       },
                       item.readOnly
                     )
                 }}
                 aria-label={`${item.title} · ${domainOf(item.url)}`}
               >
-                <Card className="bookmark-surface">
-                  {settings.iconMode === "favicon" && (
-                    <CardContent className="bookmark-icon">
-                      <Favicon
-                        artwork={shortcut}
-                        url={item.url}
-                        label={item.title}
-                        online={settings.onlineIcons}
-                      />
-                    </CardContent>
-                  )}
-                  <CardHeader className="bookmark-copy">
-                    <CardTitle className="bookmark-title">
-                      <Highlight text={item.title} query={query} />
-                    </CardTitle>
-                    {settings.showDomain && !shortcut && (
-                      <CardDescription className="bookmark-domain">
-                        <Highlight text={domainOf(item.url)} query={query} />
-                      </CardDescription>
-                    )}
-                  </CardHeader>
-                </Card>
-                {shortcut && pinned && (
+                {settings.iconMode === "favicon" && (
+                  <Favicon
+                    artwork
+                    url={item.url}
+                    label={item.title}
+                    online={settings.onlineIcons}
+                  />
+                )}
+                <span className="bookmark-copy">
+                  <span className="bookmark-title">
+                    <Highlight text={item.title} query={query} />
+                  </span>
+                </span>
+                {pinned && !management?.active && (
                   <Pin className="pin-mark" aria-label="已固定" />
                 )}
               </a>
@@ -224,41 +209,28 @@ export const BookmarkCard = memo(function BookmarkCard({
           </ContextMenuTrigger>
           <HoverCardContent
             side="top"
-            className={shortcut ? "shortcut-tooltip w-fit max-w-64" : "w-72"}
+            className="shortcut-tooltip w-fit max-w-64"
           >
-            {shortcut ? (
-              <div className="flex min-w-0 flex-col items-center gap-1">
-                <span className="line-clamp-2 break-all">{item.title}</span>
-                {settings.showDomain && (
-                  <span className="max-w-full truncate text-xs text-muted-foreground">
-                    {domainOf(item.url)}
-                  </span>
-                )}
-              </div>
-            ) : (
-              <div className="flex items-center gap-3 p-1">
-                <Favicon
-                  url={item.url}
-                  label={item.title}
-                  online={settings.onlineIcons}
-                />
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="line-clamp-2 font-medium break-words">
-                    {item.title}
-                  </span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {domainOf(item.url)}
-                  </span>
-                </div>
-                <Badge variant="secondary">
-                  <MousePointer2 />
-                  {count.toLocaleString()}
-                </Badge>
-              </div>
-            )}
+            <div className="flex min-w-0 flex-col items-center gap-1">
+              <span className="line-clamp-2 break-all">{item.title}</span>
+              {query && previewOpen && (
+                <span className="line-clamp-2 text-xs break-all text-muted-foreground">
+                  {
+                    management?.folders.find(
+                      (folder) => folder.id === item.parentId
+                    )?.path
+                  }
+                </span>
+              )}
+              {settings.showDomain && (
+                <span className="max-w-full truncate text-xs text-muted-foreground">
+                  {domainOf(item.url)}
+                </span>
+              )}
+            </div>
           </HoverCardContent>
         </HoverCard>
-        <ContextMenuContent className="w-48">
+        <ContextMenuContent collisionPadding={12} className="w-48">
           <ContextMenuGroup>
             <ContextMenuItem
               disabled={!navigableUrl}
@@ -280,6 +252,24 @@ export const BookmarkCard = memo(function BookmarkCard({
             >
               <Pencil />
               编辑书签
+            </ContextMenuItem>
+            <ContextMenuItem
+              disabled={item.readOnly || management?.active}
+              onSelect={() => management?.moveOne(item)}
+            >
+              <FolderInput />
+              移动到文件夹
+            </ContextMenuItem>
+            <ContextMenuItem
+              disabled={item.readOnly}
+              onSelect={() => management?.toggle(item)}
+            >
+              <ListChecks />
+              {management?.active
+                ? management.selectedIds.has(item.id)
+                  ? "取消选择"
+                  : "选择书签"
+                : "多选"}
             </ContextMenuItem>
             <ContextMenuItem onSelect={() => actions.copy(item.url)}>
               <Copy />

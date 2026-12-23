@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "新标签页",
-  "version": "2.8.0",
+  "version": "2.8.1",
   "description": "打开新标签页，按文件夹浏览书签、固定常用网址。支持中文和拼音搜索、批量整理与本地备份。",
   "chrome_url_overrides": {
     "newtab": "index.html"

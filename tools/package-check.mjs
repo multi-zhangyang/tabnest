@@ -71,11 +71,13 @@ try {
     }),
     16
   )
-  for (const label of ["书签库", "返回首页"]) {
-    await opened.locator(`[aria-label="${label}"]`).click()
-    await opened.waitForFunction(
-      () => !document.querySelector(".view-panel").inert
-    )
+  assert.equal(await opened.$('[aria-label="书签库"]'), null)
+  for (const selector of [
+    '[data-folder-id]:not([data-folder-id=""])',
+    '[data-folder-id=""]',
+  ]) {
+    await opened.locator(selector).click()
+    await opened.waitForSelector(selector + '[aria-selected="true"]')
     assert.equal(await opened.$$eval(".main-content", (els) => els.length), 1)
   }
   assert.ok(await opened.$(".shortcut"))
@@ -91,7 +93,7 @@ try {
       "real-bookmark-render",
       "newtab-single-reveal",
       "newtab-title-and-icon",
-      "packaged-mode-switch-single-tree",
+      "packaged-dock-switch-single-tree",
     ],
     errors,
   }

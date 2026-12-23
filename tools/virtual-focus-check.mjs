@@ -49,25 +49,25 @@ try {
   await showSearchResults(page, "站点")
   await page.evaluate(() => {
     window.__focusEvents = []
-    const scrollBy = window.scrollBy.bind(window)
-    window.scrollBy = (...args) => {
-      const before = window.scrollY
-      scrollBy(...args)
-      window.__focusEvents.push({
-        type: "scroll-correction", args, before, after: window.scrollY,
-        scrollHeight: document.documentElement.scrollHeight,
-        target: document.activeElement?.getBoundingClientRect().toJSON(),
-      })
-    }
-    for (const type of ["keydown", "pointerdown", "wheel", "focusin", "focusout"])
-      window.addEventListener(type, (event) => {
-        window.__focusEvents.push({
-          type,
-          key: event.key,
-          target: event.target?.getAttribute?.("data-bookmark-id"),
-          related: event.relatedTarget?.getAttribute?.("data-bookmark-id"),
-        })
-      }, true)
+    for (const type of [
+      "keydown",
+      "pointerdown",
+      "wheel",
+      "focusin",
+      "focusout",
+    ])
+      window.addEventListener(
+        type,
+        (event) => {
+          window.__focusEvents.push({
+            type,
+            key: event.key,
+            target: event.target?.getAttribute?.("data-bookmark-id"),
+            related: event.relatedTarget?.getAttribute?.("data-bookmark-id"),
+          })
+        },
+        true
+      )
   })
   const reveal = async (id) =>
     page.waitForFunction(
@@ -99,29 +99,37 @@ try {
     }
     requestAnimationFrame(sample)
   })
-  await page.addStyleTag({ content: ".result-folder { line-height: 36px; }" })
+  await page.addStyleTag({ content: ".bookmark-title { line-height: 24px; }" })
   await new Promise((r) => setTimeout(r, 200))
   await reveal("b499")
   checks.push("end-focus-survives-late-row-measurement")
-  await page.evaluate(() => scrollTo({ top: 2000, behavior: "instant" }))
-  await new Promise((r) => setTimeout(r, 200))
-  assert.equal(
-    await page.evaluate(() => scrollY),
-    2000,
-    "Scrolling a control into view must not snap back to keyboard focus"
-  )
-  checks.push("programmatic-scroll-does-not-follow-focus")
   await page.keyboard.press("Home")
   await reveal("b0")
   checks.push("home-reveals-first-result")
+  const capacity = await page.$$eval(
+    ".search-results .shortcut",
+    (els) => els.length
+  )
+  assert.ok(capacity > 0 && capacity < 500)
+  await page.focus('[data-bookmark-id="b' + (capacity - 1) + '"]')
+  await page.keyboard.press("Tab")
+  await reveal("b" + capacity)
+  await page.keyboard.down("Shift")
+  await page.keyboard.press("Tab")
+  await page.keyboard.up("Shift")
+  await reveal("b" + (capacity - 1))
+  checks.push("tab-and-reverse-tab-across-pages")
   await page.mouse.move(700, 500)
   await page.mouse.wheel({ deltaY: 3000 })
-  await new Promise((r) => setTimeout(r, 200))
-  assert.ok(
-    await page.evaluate(() => scrollY >= 2999),
-    "Manual scrolling must not snap back to keyboard focus"
+  await page.waitForSelector('[data-bookmark-id="b' + capacity + '"]')
+  await new Promise((r) => setTimeout(r, 300))
+  assert.equal(await page.$('[data-bookmark-id="b0"]'), null)
+  assert.equal(
+    await page.evaluate(() => document.activeElement.dataset.bookmarkId),
+    undefined
   )
-  checks.push("manual-scroll-does-not-follow-focus")
+  assert.equal(await page.evaluate(() => scrollY), 0)
+  checks.push("manual-paging-does-not-follow-focus")
   assert.deepEqual(errors, [])
   await writeFile(
     "artifacts/virtual-focus-check.json",

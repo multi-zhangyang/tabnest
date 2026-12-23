@@ -172,16 +172,15 @@ try {
     await page.waitForSelector(".bookmark-card")
     await page.waitForSelector(".shortcut")
     await capture(`home-${theme}`)
-    await page.locator('[aria-label="书签库"]').click()
-    await page.waitForSelector(".section-board")
-    assert.equal(
-      await page.$eval(
-        ".section-board",
-        (e) => getComputedStyle(e).gridTemplateColumns.split(" ").length
-      ),
-      3
+    await page.locator('[data-folder-id="sample-folder-2"]').click()
+    await page.waitForSelector(
+      '[data-folder-id="sample-folder-2"][aria-selected="true"]'
     )
+    assert.equal(await page.$$eval(".shortcut", (els) => els.length), 4)
+    await page.mouse.move(0, 0)
     await capture(`folders-${theme}`)
+    await page.locator('[data-folder-id=""]').click()
+    await page.waitForSelector('[data-folder-id=""][aria-selected="true"]')
   }
   await openSearch(page, "wendang")
   await page.waitForSelector('[data-value^="folder:"]')

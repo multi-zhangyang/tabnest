@@ -27,10 +27,12 @@ const ImportDialog = lazy(() =>
 )
 
 export function LibraryDialogs({
+  onFolderCreated,
   library,
   folders,
   reload,
 }: {
+  onFolderCreated: (id: string) => void
   library: LibraryActions
   folders: BookmarkFolder[]
   reload: () => Promise<void>
@@ -139,7 +141,10 @@ export function LibraryDialogs({
           {...overlay}
           folders={folders}
           onClose={close}
-          onSaved={reload}
+          onSaved={async (createdId) => {
+            await reload()
+            if (createdId) onFolderCreated(createdId)
+          }}
         />
       )}
       {overlay.type === "import" && (

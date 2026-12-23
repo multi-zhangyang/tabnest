@@ -4,18 +4,6 @@ import type { BookmarkFolder } from "./types"
 import { AppError } from "./errors"
 import { withLock } from "./platform"
 
-export function rootFolder(folders: BookmarkFolder[], id: string) {
-  const byId = new Map(folders.map((folder) => [folder.id, folder]))
-  let current = byId.get(id)
-  const visited = new Set<string>()
-  while (current?.parentId && byId.has(current.parentId)) {
-    if (visited.has(current.id)) return undefined
-    visited.add(current.id)
-    current = byId.get(current.parentId)
-  }
-  return current
-}
-
 export function descendants(
   folders: BookmarkFolder[],
   id: string

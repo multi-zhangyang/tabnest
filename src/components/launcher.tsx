@@ -1,14 +1,14 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import type { CSSProperties, KeyboardEvent } from "react"
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { BookmarkCard } from "./bookmark-card"
-import type { BookmarkActions } from "./bookmark-card"
+import type { LibraryActions } from "@/hooks/use-library-actions"
+import { SelectionBar, useBookmarkManagement } from "./bookmark-management"
 import { FolderDock } from "./folder-dock"
 import { Empty, EmptyTitle } from "@/components/ui/empty"
 import { SearchTrigger } from "./app-header"
-import { homeBookmarks } from "@/lib/shortcuts"
 import type { BookmarkSearch } from "@/hooks/use-bookmark-search"
 import type {
   AppSettings,
@@ -22,12 +22,13 @@ type LauncherProps = {
   groups: BookmarkGroup[]
   folders: BookmarkFolder[]
   settings: AppSettings
-  actions: BookmarkActions
+  library: LibraryActions
+  active?: BookmarkFolder
+  onSort: (sort: AppSettings["sort"]) => void
   clicks: Record<string, number>
   search: BookmarkSearch
   onFolderChange: (id: string) => void
   onAdd: () => void
-  onLibrary: () => void
   writable: boolean
 }
 
@@ -106,101 +107,164 @@ export function Launcher({
   groups,
   folders,
   settings,
-  actions,
+  library,
+  active,
+  onSort,
   search,
   clicks,
   onFolderChange,
-  onLibrary,
   onAdd,
   writable,
 }: LauncherProps) {
   const { stage, width, height, ratio } = useGridSize()
-  const { byId, available } = useMemo(() => {
-    const byId = new Map(
-      groups.filter((g) => g.items.length).map((g) => [g.id, g])
-    )
-    return { byId, available: folders.filter((folder) => byId.has(folder.id)) }
-  }, [groups, folders])
-  const all = useMemo(
-    () => homeBookmarks(items, settings.pinnedUrls),
-    [items, settings.pinnedUrls]
-  )
-  const active = available.find((folder) => folder.id === settings.homeFolderId)
-  const tab = active ? "folder-" + active.id : "all"
-  const current = active ? byId.get(active.id)!.items : all
+  const management = useBookmarkManagement()
+  const tab = active && !search.active ? "folder-" + active.id : "all"
+  const scope = JSON.stringify([active?.id, settings.sort])
+  const query = search.pageQuery
   const density = { compact: 0.85, standard: 1, loose: 1.12 }[settings.density]
   const cell = 128 * settings.cardScale * density
   const columns = Math.max(3, Math.min(10, Math.floor(width / cell)))
   const rows = Math.min(5, Math.max(1, Math.floor((height - 36) / (cell + 2))))
   const capacity = columns * rows
-  const pages = Math.max(1, Math.ceil(current.length / capacity))
+  const pages = Math.max(1, Math.ceil(items.length / capacity))
   const first = settings.pinnedUrls[0]
   const [position, setPosition] = useState({
-    tab,
+    scope,
     first,
+    query,
+    folderIndex: 0,
     index: 0,
     direction: 0,
     animate: false,
   })
-  if (position.tab !== tab || position.first !== first)
-    setPosition({ tab, first, index: 0, direction: 0, animate: true })
+  if (position.scope !== scope || position.first !== first)
+    setPosition({
+      scope,
+      first,
+      query,
+      folderIndex: 0,
+      index: 0,
+      direction: 0,
+      animate: true,
+    })
+  else if (position.query !== query) {
+    const folderIndex = position.query ? position.folderIndex : position.index
+    setPosition({
+      ...position,
+      query,
+      folderIndex,
+      index: query ? 0 : folderIndex,
+      direction: 0,
+      animate: true,
+    })
+  }
   const page = Math.min(Math.floor(position.index / capacity), pages - 1)
-  const shown = current.slice(page * capacity, (page + 1) * capacity)
+  const shown = items.slice(page * capacity, (page + 1) * capacity)
+  const usedColumns = Math.ceil(
+    shown.length / Math.max(1, Math.ceil(shown.length / columns))
+  )
   const touch = useRef(0)
   const wheelTime = useRef(-Infinity)
   const style = {
     "--pixel-ratio": ratio,
     "--app-size": `${Math.min(96, (width / columns) * 0.65, (height - 36) / rows - 39, 72 * settings.cardScale)}px`,
-    "--cols": Math.min(shown.length, columns),
-    "--span": `${100 * Math.min(1, shown.length / columns)}%`,
+    "--cols": usedColumns,
+    "--span": `${(100 * usedColumns) / columns}%`,
     "--pitch": `${Math.min(cell * 1.17, (height - 36) / rows)}px`,
     "--entry": `${position.direction * 28}px`,
   } as CSSProperties
   function showPage(target: number) {
     if (pages === 1 || target === page) return
     setPosition({
-      tab,
-      first,
+      ...position,
       index: ((target + pages) % pages) * capacity,
       direction: Math.sign(target - page),
       animate: true,
     })
   }
+  const pendingFocus = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (pendingFocus.current === null) return
+    stage.current
+      ?.querySelectorAll<HTMLElement>(".shortcut")
+      .item(pendingFocus.current)
+      ?.focus({ preventScroll: true })
+    pendingFocus.current = null
+  }, [page, stage])
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.altKey || event.ctrlKey || event.metaKey) return
-    if (event.key === "PageDown" || event.key === "PageUp") {
-      event.preventDefault()
-      event.currentTarget.focus()
-      showPage(page + (event.key === "PageDown" ? 1 : -1))
+    if (event.altKey || event.ctrlKey || event.metaKey || management?.active)
       return
+    const link = (event.target as HTMLElement).closest<HTMLElement>(".shortcut")
+    const index = shown.findIndex(
+      (item) => item.id === link?.dataset.bookmarkId
+    )
+    const offset = page * capacity + Math.max(0, index)
+    let next: number
+    switch (event.key) {
+      case "Home":
+        next = 0
+        break
+      case "End":
+        next = items.length - 1
+        break
+      case "ArrowRight":
+        next = index < 0 ? offset : offset + 1
+        break
+      case "ArrowLeft":
+        next = offset - 1
+        break
+      case "ArrowDown":
+        next = index < 0 ? offset : offset + usedColumns
+        break
+      case "ArrowUp":
+        next = offset - usedColumns
+        break
+      case "PageDown":
+        next = ((page + 1) % pages) * capacity
+        break
+      case "PageUp":
+        next = ((page + pages - 1) % pages) * capacity
+        break
+      case "Tab":
+        if (
+          !search.active ||
+          index < 0 ||
+          (event.shiftKey ? index !== 0 : index !== shown.length - 1)
+        )
+          return
+        next = offset + (event.shiftKey ? -1 : 1)
+        break
+      default:
+        return
     }
-    const step: Record<string, number> = {
-      ArrowLeft: -1,
-      ArrowRight: 1,
-      ArrowDown: columns,
-      ArrowUp: -columns,
-    }
-    if (!step[event.key]) return
-    const nodes = [
-      ...event.currentTarget.querySelectorAll<HTMLElement>(".shortcut"),
-    ]
-    const index = nodes.indexOf(document.activeElement as HTMLElement)
-    const target = index < 0 ? 0 : index + step[event.key]
-    if (nodes[target]) {
-      event.preventDefault()
-      nodes[target].focus({ preventScroll: true })
-    }
+    if (!items[next]) return
+    event.preventDefault()
+    const target = Math.floor(next / capacity)
+    if (target !== page) {
+      pendingFocus.current = next % capacity
+      showPage(target)
+    } else
+      event.currentTarget
+        .querySelectorAll<HTMLElement>(".shortcut")
+        .item(next % capacity)
+        ?.focus({ preventScroll: true })
   }
   return (
     <section className="launcher" aria-label="首页书签">
-      <SearchTrigger search={search} />
+      {management?.active ? (
+        <SelectionBar />
+      ) : (
+        <SearchTrigger search={search} />
+      )}
       <Tabs
         className="launch-body"
         value={tab}
         onValueChange={(v) => onFolderChange(v === "all" ? "" : v.slice(7))}
       >
         <div
-          className="launch-stage"
+          className={
+            search.active ? "launch-stage search-results" : "launch-stage"
+          }
           ref={stage}
           style={style}
           onWheel={(event) => {
@@ -216,10 +280,10 @@ export function Launcher({
                 : event.deltaY
             if (
               Math.abs(delta) < 8 ||
-              performance.now() - wheelTime.current < 380
+              event.timeStamp - wheelTime.current < 380
             )
               return
-            wheelTime.current = performance.now()
+            wheelTime.current = event.timeStamp
             showPage(page + Math.sign(delta))
           }}
           onTouchStart={(event) => {
@@ -230,53 +294,75 @@ export function Launcher({
             if (Math.abs(dx) > 48) showPage(page + Math.sign(-dx))
           }}
         >
-          {current.length ? (
-            <TabsContent
-              value={tab}
-              className="launch-panel"
-              onKeyDown={onKeyDown}
-            >
-              <span className="sr-only" aria-live="polite">
-                {active?.title || "全部"}，第 {page + 1} 页，共 {pages} 页
-              </span>
-              <div
-                className="launcher-links"
-                data-animate={position.animate || undefined}
-                key={tab + ":" + page}
-              >
-                {shown.map((item) => (
-                  <BookmarkCard
-                    shortcut
-                    key={item.id}
-                    item={item}
-                    count={clicks[item.url] || 0}
-                    settings={settings}
-                    actions={actions}
-                  />
-                ))}
-              </div>
-            </TabsContent>
-          ) : (
-            <Empty className="launch-blank">
-              <EmptyTitle>还没有书签</EmptyTitle>
-              <Button
-                className="launch-empty"
-                variant="ghost"
-                onClick={onAdd}
-                disabled={!writable}
-              >
-                <Plus data-icon="inline-start" />
-                新建书签
-              </Button>
-            </Empty>
-          )}
+          <TabsContent
+            value={tab}
+            className="launch-panel"
+            onKeyDown={onKeyDown}
+          >
+            {items.length ? (
+              <>
+                <span className="sr-only" aria-live="polite">
+                  {search.active
+                    ? `搜索 ${search.pageQuery}`
+                    : active?.title || "全部"}
+                  ，第 {page + 1} 页，共 {pages} 页
+                </span>
+                <div
+                  className="launcher-links"
+                  data-animate={position.animate || undefined}
+                  key={JSON.stringify([scope, query, page])}
+                >
+                  {shown.map((item) => (
+                    <BookmarkCard
+                      reorder={!!active && !search.active}
+                      query={search.pageQuery}
+                      key={item.id}
+                      item={item}
+                      count={clicks[item.url] || 0}
+                      settings={settings}
+                      actions={library.actions}
+                    />
+                  ))}
+                </div>
+              </>
+            ) : (
+              <Empty className="launch-blank">
+                <EmptyTitle>
+                  {search.active
+                    ? "没有匹配的书签"
+                    : active
+                      ? "文件夹里还没有书签"
+                      : "还没有书签"}
+                </EmptyTitle>
+                {search.active ? (
+                  <Button variant="ghost" onClick={search.clear}>
+                    清空搜索
+                  </Button>
+                ) : (
+                  <Button
+                    className="launch-empty"
+                    variant="ghost"
+                    onClick={onAdd}
+                    disabled={!writable}
+                  >
+                    <Plus data-icon="inline-start" />
+                    新建书签
+                  </Button>
+                )}
+              </Empty>
+            )}
+          </TabsContent>
           {pages > 1 && <Pages page={page} pages={pages} onPage={showPage} />}
         </div>
         <FolderDock
-          folders={available}
+          folders={folders}
+          groups={groups}
+          library={library}
+          sort={settings.sort}
+          onSort={onSort}
           active={active}
           onFolderChange={onFolderChange}
-          onLibrary={onLibrary}
+          filtering={search.active}
           width={width}
         />
       </Tabs>

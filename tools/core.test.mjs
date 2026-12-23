@@ -209,13 +209,23 @@ test("homepage pins URLs in explicit order, skips removed items and keeps the li
 })
 
 test("old layout preferences migrate to the new homepage and only valid pins survive", () => {
-  for (const layout of ["heat","zones"]) {
-    const settings=repository.clampSettings({layout,activeFolderId:"foo",pinnedUrls:["https://ok.test/","javascript:alert(1)",null,"https://ok.test/"], newTab:true})
-    assert.deepEqual(settings.pinnedUrls,["https://ok.test/"])
-    assert.equal(settings.activeFolderId,"foo")
-    assert.equal(settings.homeFolderId,"")
-    assert.equal("layout" in settings,false)
-    assert.equal(settings.newTab,true)
+  for (const layout of ["heat", "zones"]) {
+    const settings = repository.clampSettings({
+      layout,
+      activeFolderId: "foo",
+      pinnedUrls: [
+        "https://ok.test/",
+        "javascript:alert(1)",
+        null,
+        "https://ok.test/",
+      ],
+      newTab: true,
+    })
+    assert.deepEqual(settings.pinnedUrls, ["https://ok.test/"])
+    assert.equal("activeFolderId" in settings, false)
+    assert.equal(settings.homeFolderId, "")
+    assert.equal("layout" in settings, false)
+    assert.equal(settings.newTab, true)
   }
 })
 
@@ -228,14 +238,15 @@ test("legacy preferences migrate with the original retained and atomic patch mer
     sort: "recent",
     activeFolderId: "nested",
     collapsed: ["root"],
+    collapsedSections: ["old-folder"],
   })
   values.set(storage.STORAGE_KEYS.settings, raw)
   const preferences = await repository.loadSettings()
   assert.equal("layout" in preferences, false)
-  assert.equal(preferences.folderLayout, "grid")
+  assert.equal("folderLayout" in preferences, false)
   assert.equal(preferences.sort, "default")
-  assert.equal(preferences.activeFolderId, "nested")
-  assert.deepEqual(preferences.collapsedSections, [])
+  assert.equal("activeFolderId" in preferences, false)
+  assert.equal("collapsedSections" in preferences, false)
   assert.equal("collapsed" in preferences, false)
   const migrated = JSON.parse(values.get(storage.STORAGE_KEYS.settings))
   assert.equal(migrated.schemaVersion, 1)
@@ -614,10 +625,8 @@ test("complete backup restores remapped folder preferences, normalized heat and 
   values.clear()
   const folder = await repository.createFolder("Backup target")
   await repository.saveSettings({
-    activeFolderId: folder,
     homeFolderId: folder,
     pinnedUrls: ["https://backup.test/"],
-    collapsedSections: [folder],
     density: "compact",
   })
   await repository.bumpClick("https://backup.test")
@@ -632,10 +641,14 @@ test("complete backup restores remapped folder preferences, normalized heat and 
   await backupRepository.importBackup(parsed, undefined, true)
   const settings = await repository.loadSettings()
   assert.equal(settings.density, "compact")
-  assert.notEqual(settings.activeFolderId, folder)
-  assert.equal(settings.homeFolderId,settings.activeFolderId)
+  assert.notEqual(settings.homeFolderId, folder)
+  assert.equal(
+    (await repository.fetchBookmarkData()).folders.find(
+      (f) => f.id === settings.homeFolderId
+    )?.title,
+    "Backup target"
+  )
   assert.deepEqual(settings.pinnedUrls,["https://backup.test/"])
-  assert.equal(settings.collapsedSections[0], settings.activeFolderId)
   assert.equal((await repository.loadClicks())["https://backup.test/"], 2)
   await backupRepository.importBackup(parsed, undefined, true)
   assert.equal((await repository.loadClicks())["https://backup.test/"], 2)

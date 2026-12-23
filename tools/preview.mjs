@@ -9,12 +9,12 @@ try {
   await page.waitForSelector(".shortcut")
   await mkdir("artifacts", { recursive: true })
   await page.screenshot({ path: "artifacts/home-light.png" })
-  await page.click('[aria-label="书签库"]')
+  await page.click('[data-folder-id="demo-开发工具"]')
   await new Promise((resolve) => setTimeout(resolve, 500))
   await page.screenshot({ path: "artifacts/folders.png" })
   console.log(
     await page.evaluate(() => ({
-      cards: document.querySelectorAll(".section-bookmarks .bookmark-card").length,
+      cards: document.querySelectorAll(".launcher-links .shortcut").length,
       text: document.body.innerText,
       overflow: document.documentElement.scrollHeight - innerHeight,
     }))

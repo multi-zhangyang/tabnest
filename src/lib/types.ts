@@ -35,13 +35,10 @@ export type AppSettings = {
   density: Density
   iconMode: IconMode
   showDomain: boolean
-  collapsedSections: string[]
   pinnedUrls: string[]
   homeFolderId: string
   fontScale: FontScale
   cardScale: number
   newTab: boolean
   onlineIcons: boolean
-  activeFolderId: string
-  folderLayout: "grid" | "list"
 }

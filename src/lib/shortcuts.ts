@@ -1,6 +1,6 @@
 import type { BookmarkItem } from "./types"
 
-// Only the home page groups identical URLs. The library keeps every Chrome node.
+// Only “全部” groups identical URLs. Folder views and search keep every Chrome node.
 export function homeBookmarks(items: BookmarkItem[], pinnedUrls: string[]) {
   const byUrl = new Map<string, BookmarkItem>()
   for (const item of items) {

@@ -22,7 +22,7 @@ try {
   await page.waitForSelector('[aria-label="下一页书签"]')
   const initial = await ids()
   assert.equal(await active(), "全部")
-  const folder = ".launcher-tabs [role=tab]:nth-child(3)"
+  const folder = ".launcher-tabs .dock-target:nth-child(3) [role=tab]"
   const dockSample = () =>
     page.$$eval(".launcher-tabs [role=tab]", (nodes) =>
       nodes.map((button) => ({
@@ -59,7 +59,7 @@ try {
     await page.evaluate(() => document.activeElement.dataset.bookmarkId),
     initial[1]
   )
-  await page.click(".launcher-tabs [role=tab]:nth-child(2)")
+  await page.click(".launcher-tabs .dock-target:nth-child(2) [role=tab]")
   await page.waitForSelector('[data-bookmark-id="b1"]')
   assert.equal((await ids()).length, 5)
   await page.focus('.launcher-tabs [aria-selected="true"]')
@@ -104,15 +104,52 @@ try {
   await page.waitForSelector('[data-bookmark-id="d1"]')
   assert.equal(await active(), "开发工具")
   checks.push("narrow-folder-picker")
+  await page.focus('[data-folder-id="demo-开发工具"]')
+  await page.keyboard.down("Shift")
+  await page.keyboard.press("F10")
+  await page.keyboard.up("Shift")
+  await page.waitForSelector(".folder-actions")
+  await page.waitForFunction(() => {
+    const r = document.querySelector(".folder-actions")?.getBoundingClientRect()
+    return (
+      r &&
+      r.top >= 11 &&
+      r.bottom <= innerHeight - 11 &&
+      r.left >= 11 &&
+      r.right <= innerWidth - 11
+    )
+  })
+  await page.keyboard.press("Escape")
+  await page.waitForSelector(".folder-actions", { hidden: true })
+  checks.push("keyboard-folder-menu-and-viewport-insets")
+  await page.evaluate(() => {
+    window.launcher = document.querySelector(".launcher")
+  })
   for (let i = 0; i < 4; i++) {
-    await click("书签库")
-    await page.waitForSelector(".section-board")
-    assert.equal(await page.$(".launcher"), null)
-    await click("返回首页")
-    await page.waitForSelector(".launcher")
-    assert.equal(await page.$(".section-board"), null)
+    await page.click('[data-folder-id=""]')
+    await page.waitForSelector('[data-folder-id=""][aria-selected="true"]')
+    assert.equal(await active(), "全部")
+    await openSearch(page, "开发")
+    await page.locator('[data-value="folder:demo-开发工具"]').click()
+    await page.waitForSelector('[data-folder-id="demo-开发工具"]:focus')
     assert.equal(await active(), "开发工具")
+    assert.equal(await page.$('.section-board, [aria-label="书签库"]'), null)
+    assert.ok(
+      await page.evaluate(
+        () => document.querySelector(".launcher") === window.launcher
+      )
+    )
   }
+  await menu("d1", "移动到文件夹")
+  await page.waitForSelector("#batch-parent")
+  await page.keyboard.press("Escape")
+  await page.waitForSelector(".editor-dialog", { hidden: true })
+  assert.equal(await page.$(".management-bar"), null)
+  await menu("d1", "多选")
+  await page.waitForSelector(".bookmark-cell[data-checked]")
+  await page.click('[data-folder-id=""]')
+  await page.waitForSelector(".management-bar", { hidden: true })
+  checks.push("direct-move-cancel-and-selection-scope")
   await openSearch(page, "blbl")
   await page.waitForSelector('[data-value="bookmark:b3"]')
   await page.keyboard.press("Escape")
